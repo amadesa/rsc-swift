@@ -213,6 +213,67 @@ static void unload_game(mudclient *mud) {
     memset(&game_data, 0, sizeof(game_data));
 }
 
+/* the login screen's backgrounds, drawn at the size the game starts at
+ * (MUD_WIDTH by MUD_HEIGHT), as mudclient_start_game draws them before the
+ * app's size is applied: the logo and camera are placed for that size, and
+ * the login screen scales the result to fit. drawn at the screen's size
+ * instead, the logo is too big for it and is cut off */
+static void render_login_scene_sprites(mudclient *mud) {
+    Surface *surface = mud->surface;
+    Scene *scene = mud->scene;
+
+    int32_t *pixels = surface->pixels;
+    int width = surface->width;
+    int height = surface->height;
+    int bounds[] = {surface->bounds_min_x, surface->bounds_min_y,
+                    surface->bounds_max_x, surface->bounds_max_y};
+
+    Scene saved_scene = *scene;
+
+    surface->pixels = calloc(MUD_WIDTH * MUD_HEIGHT, sizeof(int32_t));
+
+    if (surface->pixels == NULL) {
+        surface->pixels = pixels;
+        mudclient_render_login_scene_sprites(mud);
+        return;
+    }
+
+    surface->width = MUD_WIDTH;
+    surface->height = MUD_HEIGHT;
+    surface_reset_bounds(surface);
+
+    /* the scene draws to its own copy of the pointer */
+    scene->raster = surface->pixels;
+
+    /* as mudclient_start_game sets it: less the bar along the bottom,
+     * which the watch doesn't have */
+    scene_set_bounds(scene, MUD_WIDTH,
+                     MUD_HEIGHT - (mudclient_ios_is_watch_ui() ? 0 : 12));
+
+    mudclient_render_login_scene_sprites(mud);
+
+#ifdef RENDER_SW
+    free(scene->scanlines);
+    scene->scanlines = saved_scene.scanlines;
+#endif
+
+    scene->clip_x = saved_scene.clip_x;
+    scene->clip_y = saved_scene.clip_y;
+    scene->base_x = saved_scene.base_x;
+    scene->base_y = saved_scene.base_y;
+    scene->width = saved_scene.width;
+    scene->raster = saved_scene.raster;
+
+    free(surface->pixels);
+    surface->pixels = pixels;
+    surface->width = width;
+    surface->height = height;
+    surface->bounds_min_x = bounds[0];
+    surface->bounds_min_y = bounds[1];
+    surface->bounds_max_x = bounds[2];
+    surface->bounds_max_y = bounds[3];
+}
+
 /* as mudclient_start_game loads it */
 static void load_game(mudclient *mud) {
     mud->error_loading_data = 0;
@@ -249,7 +310,7 @@ static void load_game(mudclient *mud) {
     }
 
     if (!mud->error_loading_data && !mud->options->lowmem) {
-        mudclient_render_login_scene_sprites(mud);
+        render_login_scene_sprites(mud);
     }
 
     free(surface_texture_pixels);

@@ -232,38 +232,6 @@ void mudclient_create_options_panel(mudclient *mud) {
 
     y += OPTION_HORIZ_GAP;
 
-#ifdef IOS
-    /* set on the iPhone, which sends its options to the watch */
-    if (!mudclient_ios_is_watch_ui()) {
-        control = mudclient_add_option_panel_checkbox(
-            mud->panel_game_options, "@whi@Watch keyboard: ",
-            mud->options->watch_keyboard_button, x, y);
-
-        mud->game_options[control] = &mud->options->watch_keyboard_button;
-        mud->game_option_types[control] = ADDITIONAL_OPTIONS_CHECKBOX;
-
-        y += OPTION_HORIZ_GAP;
-
-        control = mudclient_add_option_panel_checkbox(
-            mud->panel_game_options, "@whi@Watch tab panels: ",
-            mud->options->watch_tab_panels, x, y);
-
-        mud->game_options[control] = &mud->options->watch_tab_panels;
-        mud->game_option_types[control] = ADDITIONAL_OPTIONS_CHECKBOX;
-
-        y += OPTION_HORIZ_GAP;
-
-        control = mudclient_add_option_panel_checkbox(
-            mud->panel_game_options, "@whi@Watch full screen: ",
-            mud->options->watch_tab_full_screen, x, y);
-
-        mud->game_options[control] = &mud->options->watch_tab_full_screen;
-        mud->game_option_types[control] = ADDITIONAL_OPTIONS_CHECKBOX;
-
-        y += OPTION_HORIZ_GAP;
-    }
-#endif
-
     /* controls */
     x = ui_x + 4;
     y = ui_y + OPTION_HORIZ_GAP + ADDITIONAL_OPTIONS_TAB_HEIGHT + 4;
@@ -398,6 +366,41 @@ void mudclient_create_options_panel(mudclient *mud) {
 
     mud->control_options[control] = &mud->options->touch_menu_delay;
     mud->control_option_types[control] = ADDITIONAL_OPTIONS_INT;
+
+    y += OPTION_HORIZ_GAP;
+
+#ifdef IOS
+    /* set on the iPhone, which sends its options to the watch. here
+     * rather than in Game, whose columns are full */
+    if (!mudclient_ios_is_watch_ui()) {
+        control = mudclient_add_option_panel_checkbox(
+            mud->panel_control_options, "@whi@Watch keyboard: ",
+            mud->options->watch_keyboard_button, x, y);
+
+        mud->control_options[control] = &mud->options->watch_keyboard_button;
+        mud->control_option_types[control] = ADDITIONAL_OPTIONS_CHECKBOX;
+
+        y += OPTION_HORIZ_GAP;
+
+        control = mudclient_add_option_panel_checkbox(
+            mud->panel_control_options, "@whi@Watch tab panels: ",
+            mud->options->watch_tab_panels, x, y);
+
+        mud->control_options[control] = &mud->options->watch_tab_panels;
+        mud->control_option_types[control] = ADDITIONAL_OPTIONS_CHECKBOX;
+
+        y += OPTION_HORIZ_GAP;
+
+        control = mudclient_add_option_panel_checkbox(
+            mud->panel_control_options, "@whi@Watch full screen: ",
+            mud->options->watch_tab_full_screen, x, y);
+
+        mud->control_options[control] = &mud->options->watch_tab_full_screen;
+        mud->control_option_types[control] = ADDITIONAL_OPTIONS_CHECKBOX;
+
+        y += OPTION_HORIZ_GAP;
+    }
+#endif
 
     /* ui */
     x = ui_x + 4;
