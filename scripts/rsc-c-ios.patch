@@ -7246,7 +7246,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/message-tabs.c b/ui/message-tabs.c
 --- a/ui/message-tabs.c	2026-10-04 22:23:17
-+++ b/ui/message-tabs.c	2026-11-16 11:42:00
++++ b/ui/message-tabs.c	2026-12-13 21:48:28
 @@ -39,13 +39,23 @@
      panel_set_focus(mud->panel_message_tabs, mud->control_text_list_all);
  }
@@ -7273,7 +7273,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                        14 - (is_touch ? 14 : 0);
  
      panel->control_width[mud->control_text_list_all] = panel_width;
-@@ -56,10 +66,22 @@
+@@ -56,10 +66,32 @@
      int x = 0;
      int y = mud->surface->height - 16 + (is_compact ? 1 : 0);
  
@@ -7291,13 +7291,23 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +        /* dock the bar to the bottom of the screen, under the home
 +         * indicator, rather than leave it floating over the 3D view */
 +        if (mudclient_bottom_bar_inset(mud) > 0) {
-+            surface_draw_box(mud->surface, 0, y + 16, mud->surface->width,
-+                             mud->surface->height - (y + 16), BLACK);
++            /* from right under the bar: the 3D view stops at its top, but
++             * NPC and item sprites don't, and would show in any row left
++             * between */
++            int bar_sprite = mud->sprite_media + 22;
++            int bar_bottom = y + 4 + mud->surface->sprite_height[bar_sprite];
++
++            if (mud->surface->sprite_translate[bar_sprite] != 0) {
++                bar_bottom += mud->surface->sprite_translate_y[bar_sprite];
++            }
++
++            surface_draw_box(mud->surface, 0, bar_bottom, mud->surface->width,
++                             mud->surface->height - bar_bottom, BLACK);
 +        }
      } else if (is_compact) {
          int bar_width =
              is_compact ? mud->surface->width + button_width : HBAR_WIDTH;
-@@ -90,7 +112,7 @@
+@@ -90,7 +122,7 @@
          }
      }
  
@@ -7306,7 +7316,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          mud->options->version_media > 42) {
          surface_draw_box(mud->surface, x + 416, y + 3, 84, 9, MESSAGE_TAB_WIKI);
          surface_draw_box(mud->surface, x + 414, y + 7, 88, 5, MESSAGE_TAB_WIKI);
-@@ -98,22 +120,33 @@
+@@ -98,22 +130,33 @@
      }
  
      if (is_touch) {
@@ -7350,7 +7360,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                  surface_draw_box(mud->surface, button_x + 4, button_y + 4,
                                   button_width - 18, 12, 0x3a779d);
              }
-@@ -122,7 +155,7 @@
+@@ -122,7 +165,7 @@
          y = mud->surface->height - 6 + (is_compact ? 1 : 0);
      }
  
@@ -7359,7 +7369,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      int text_colour = MESSAGE_TAB_PURPLE;
  
-@@ -181,20 +214,79 @@
+@@ -181,20 +224,79 @@
          x + (button_width * 3) + 1, y, FONT_REGULAR_11, text_colour);
  
      if (!is_compact &&
@@ -7443,7 +7453,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
          for (int i = 0; i < MESSAGE_HISTORY_LENGTH; i++) {
              if (mud->message_history_timeout[i] <= 0) {
-@@ -218,22 +310,44 @@
+@@ -218,22 +320,44 @@
          panel_show(mud->panel_message_tabs, mud->control_text_list_private);
      }
  
@@ -7498,7 +7508,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
  }
  
-@@ -255,16 +369,35 @@
+@@ -255,16 +379,35 @@
  
  void mudclient_handle_message_tabs_input(mudclient *mud) {
      int is_touch = mudclient_is_touch(mud);
@@ -7539,7 +7549,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          mud->mouse_y > bar_min_y && mud->mouse_y <= bar_max_y) {
          int all_min_x = (is_compact ? 12 * button_scale : 15);
          int all_max_x = (is_compact ? 75 * button_scale : 96);
-@@ -278,27 +411,26 @@
+@@ -278,27 +421,26 @@
          int private_min_x = (is_compact ? 246 * button_scale : 318);
          int private_max_x = (is_compact ? 308 * button_scale : 395);
  
@@ -7573,7 +7583,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                  mud->selected_wiki = !mud->selected_wiki;
              }
  
-@@ -314,15 +446,18 @@
+@@ -314,15 +456,18 @@
      }
  
      if (mudclient_is_touch(mud)) {
@@ -7599,7 +7609,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          panel_handle_mouse(mud->panel_message_tabs, mudclient_finger_1_x,
                             mudclient_finger_1_y, mud->last_mouse_button_down,
                             mudclient_finger_1_down, mud->mouse_scroll_delta);
-@@ -330,8 +465,8 @@
+@@ -330,8 +475,8 @@
          char *chat_input =
              mud->panel_message_tabs->control_text[mud->control_text_list_all];
  
@@ -7610,7 +7620,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
          if (chat_input_width > HBAR_WIDTH) {
              chat_input_width = HBAR_WIDTH;
-@@ -344,23 +479,23 @@
+@@ -344,23 +489,23 @@
              chat_input_trigger_width = 32;
          }
  
@@ -7641,7 +7651,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
          if (!mud->show_right_click_menu && mud->last_mouse_button_down == 1 &&
              (is_within_chat_input || is_within_button_input)) {
-@@ -377,11 +512,11 @@
+@@ -377,11 +522,11 @@
      }
  
      int text_list_width =
@@ -7657,7 +7667,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      if (mud->message_tab_selected > 0 && mud->mouse_x >= text_list_width - 18 &&
          mud->mouse_x < text_list_width + 1 && mud->mouse_y >= min_scrollbar_y &&
-@@ -411,23 +546,26 @@
+@@ -411,23 +556,26 @@
              mudclient_send_chat_message(mud, chat_message_encoded,
                                          encoded_length);
  
@@ -7696,7 +7706,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          }
  
          panel_update_text(mud->panel_message_tabs, mud->control_text_list_all,
-@@ -500,6 +638,15 @@
+@@ -500,6 +648,15 @@
          message_length = (int)strlen(message);
      }
  
@@ -7712,7 +7722,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      /* handle wrapping */
      int is_compact = mud->surface->width < MUD_VANILLA_WIDTH;
      int max_text_width = (is_compact ? mud->surface->width : MUD_WIDTH) - 15;
-@@ -529,7 +676,13 @@
+@@ -529,7 +686,13 @@
                  message1[position] = '\0';
  
                  int message2_length = message_length - position;
@@ -7726,7 +7736,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
                  if (last_colour[0] != 0) {
                      message2_length += 5;
-@@ -554,7 +707,13 @@
+@@ -554,7 +717,13 @@
                  strncpy(message2 + message2_offset, message + position + 1,
                          message2_length);
  

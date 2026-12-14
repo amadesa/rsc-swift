@@ -79,8 +79,18 @@ void mudclient_draw_chat_message_tabs(mudclient *mud) {
         /* dock the bar to the bottom of the screen, under the home
          * indicator, rather than leave it floating over the 3D view */
         if (mudclient_bottom_bar_inset(mud) > 0) {
-            surface_draw_box(mud->surface, 0, y + 16, mud->surface->width,
-                             mud->surface->height - (y + 16), BLACK);
+            /* from right under the bar: the 3D view stops at its top, but
+             * NPC and item sprites don't, and would show in any row left
+             * between */
+            int bar_sprite = mud->sprite_media + 22;
+            int bar_bottom = y + 4 + mud->surface->sprite_height[bar_sprite];
+
+            if (mud->surface->sprite_translate[bar_sprite] != 0) {
+                bar_bottom += mud->surface->sprite_translate_y[bar_sprite];
+            }
+
+            surface_draw_box(mud->surface, 0, bar_bottom, mud->surface->width,
+                             mud->surface->height - bar_bottom, BLACK);
         }
     } else if (is_compact) {
         int bar_width =
