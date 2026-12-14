@@ -2374,6 +2374,17 @@ login_response:
         }
 
         mudclient_reset_game(mud);
+
+#ifdef IOS
+        /* the server had already logged the player out, so whatever they
+         * were doing stopped; without this the only sign is a brief
+         * "attempting to reestablish" screen */
+        if (reconnecting) {
+            mudclient_show_message(
+                mud, "@yel@The connection was lost, so you've been logged in again.",
+                MESSAGE_TYPE_GAME);
+        }
+#endif
         return;
     }
 
@@ -3300,6 +3311,12 @@ void mudclient_close_connection(mudclient *mud) {
 }
 
 void mudclient_lost_connection(mudclient *mud) {
+#ifdef IOS
+    mud_log("connection lost, %s\n", mud->logout_timeout != 0
+                                          ? "was logging out"
+                                          : "reconnecting");
+#endif
+
 #ifndef REVISION_177
     mud->system_update = 0;
 #endif

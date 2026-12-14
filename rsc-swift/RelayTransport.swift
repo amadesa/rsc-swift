@@ -201,11 +201,13 @@ final class RelayTransport {
                     self.poll(generation: generation, failures: 0)
                 } else if error != nil || status >= 500 {
                     // the network dropped out; ask for the same offset again
+                    print("relay: receiving failed (\(failures + 1)): HTTP \(status), \(error.map { "\($0.localizedDescription)" } ?? "no error")")
                     self.retry(failures: failures, generation: generation) {
                         self.poll(generation: generation, failures: failures + 1)
                     }
                 } else {
                     // 404 expired, 409 lost sync, 410 server hung up, 401 token
+                    print("relay: session ended receiving: HTTP \(status)")
                     self.finish(generation: generation)
                 }
             }
@@ -256,11 +258,13 @@ final class RelayTransport {
                     self.pumpSends(generation: generation)
                 } else if error != nil || status >= 500 {
                     // resend from the same offset; the relay skips what it has
+                    print("relay: sending failed (\(failures + 1)): HTTP \(status), \(error.map { "\($0.localizedDescription)" } ?? "no error")")
                     self.retry(failures: failures, generation: generation) {
                         self.send(body, at: at, sessionID: sessionID,
                                   generation: generation, failures: failures + 1)
                     }
                 } else {
+                    print("relay: session ended sending: HTTP \(status)")
                     self.finish(generation: generation)
                 }
             }
@@ -271,6 +275,7 @@ final class RelayTransport {
 
     private func retry(failures: Int, generation: Int32, _ action: @escaping () -> Void) {
         guard failures < Self.maxFailures else {
+            print("relay: gave up after \(failures) failures")
             finish(generation: generation)
             return
         }

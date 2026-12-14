@@ -33,6 +33,11 @@ final class GameClient {
     private var relay: RelayTransport?
     private(set) var isStarted = false
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+
+    /// Counts times in the background, so a late answer from the audio
+    /// queue doesn't end a later time's background task.
+    private var backgroundCount = 0
+
     /// reads the player's state for GameAlerts
     private var statusTimer: Timer?
     private var status = GameStatus()
@@ -251,6 +256,7 @@ final class GameClient {
         if current != status {
             // nothing left to stay connected for, so let iOS suspend the app
             if isKeepingAlive && status.isLoggedIn && !current.isLoggedIn {
+                print("background: logged out, no longer staying connected")
                 isKeepingAlive = false
                 audio.stopKeepingAlive()
             }
@@ -316,7 +322,10 @@ final class GameClient {
     /// reconnect logs back in with the stored credentials on return.
     ///
     /// With Settings > RSC > Stay connected in the background, the game
-    /// keeps running instead, playing silence (see GameAudio).
+    /// keeps running instead, playing silence (see GameAudio). iOS can
+    /// suspend the app the moment this returns, before the audio queue has
+    /// started the silence, so the background task covers that too, ending
+    /// once the silence is playing.
     func enterBackground() {
         rsc_set_background(1)
         GameAlerts.shared.isActive = false
@@ -328,14 +337,30 @@ final class GameClient {
         Self.isStayingConnected = rsc_get_stay_connected() != 0
 
         isKeepingAlive = isLoggedIn && Self.isStayingConnected
-        audio.setBackground(true, keepAlive: isKeepingAlive)
+        print("background: logged in \(isLoggedIn), stay connected \(Self.isStayingConnected)")
 
-        guard isLoggedIn, !isKeepingAlive, backgroundTask == .invalid else { return }
+        if isLoggedIn && backgroundTask == .invalid {
+            backgroundTask = UIApplication.shared.beginBackgroundTask(
+                withName: "Stay connected") { [weak self] in
+                GameAlerts.shared.appWillSuspend()
+                self?.endBackgroundTask()
+            }
+        }
 
-        backgroundTask = UIApplication.shared.beginBackgroundTask(
-            withName: "Stay connected") { [weak self] in
-            GameAlerts.shared.appWillSuspend()
-            self?.endBackgroundTask()
+        backgroundCount += 1
+        let count = backgroundCount
+
+        audio.setBackground(true, keepAlive: isKeepingAlive) { [weak self] isPlaying in
+            guard isPlaying else { return }
+
+            DispatchQueue.main.async {
+                // still the same time away, so the silence keeps the app
+                // running now
+                guard let self = self, self.isKeepingAlive,
+                      self.backgroundCount == count
+                else { return }
+                self.endBackgroundTask()
+            }
         }
     }
 

@@ -78,16 +78,20 @@ final class GameAudio {
 
     /// Mutes the game in the background and, if `keepAlive`, plays silence
     /// so iOS keeps the app (and the game's connection) running.
-    func setBackground(_ background: Bool, keepAlive: Bool) {
+    /// `done` says, on the audio queue, whether the silence is playing.
+    func setBackground(_ background: Bool, keepAlive: Bool, done: ((Bool) -> Void)? = nil) {
         queue.async { [self] in
             isBackground = background
 
             if background && keepAlive {
                 isKeepingAlive = true
-                startSilence()
-            } else if isKeepingAlive {
-                isKeepingAlive = false
-                stopSilence()
+                done?(startSilence())
+            } else {
+                if isKeepingAlive {
+                    isKeepingAlive = false
+                    stopSilence()
+                }
+                done?(false)
             }
         }
     }
@@ -138,13 +142,15 @@ final class GameAudio {
             try engine.start()
             return true
         } catch {
+            print("audio: couldn't start: \(error)")
             return false
         }
     }
 
     // MARK: - Keeping alive
 
-    private func startSilence() {
+    @discardableResult
+    private func startSilence() -> Bool {
         // .ambient doesn't play in the background; .playback does, and
         // mixing keeps it from interrupting other apps or showing as Now
         // Playing. (It ignores the silent switch, but the game is muted.)
@@ -152,7 +158,7 @@ final class GameAudio {
 
         guard let silenceFormat = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1),
               let silence = AVAudioPCMBuffer(pcmFormat: silenceFormat, frameCapacity: 8000)
-        else { return }
+        else { return false }
 
         // one second of zeros, looped
         silence.frameLength = silence.frameCapacity
@@ -163,11 +169,16 @@ final class GameAudio {
             isSilenceAttached = true
         }
 
-        guard startEngine(), engine.isRunning else { return }
+        guard startEngine(), engine.isRunning else {
+            print("audio: no silence, so iOS will suspend the app")
+            return false
+        }
 
         silencePlayer.stop()
         silencePlayer.scheduleBuffer(silence, at: nil, options: .loops)
         silencePlayer.play()
+        print("audio: playing silence to stay connected")
+        return true
     }
 
     private func stopSilence() {

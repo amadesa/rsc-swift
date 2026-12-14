@@ -468,6 +468,9 @@ void rsc_login(const char *username, const char *password, const char *host,
 /* on the game thread, from mudclient_show_login_screen_status */
 void mudclient_ios_on_login_status(const char *status,
                                    const char *status_bottom) {
+    /* for the connection log (ConnectionLog.swift) */
+    mud_log("login screen: %s / %s\n", status, status_bottom);
+
     pthread_mutex_lock(&event_lock);
     snprintf(login_status, sizeof(login_status), "%s", status);
     snprintf(login_status_bottom, sizeof(login_status_bottom), "%s",

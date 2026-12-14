@@ -93,6 +93,20 @@ int getsockopt(int s, int level, int optname, void *optval, socklen_t *optlen)
 }
 #endif
 
+#ifdef IOS
+#include <arpa/inet.h>
+#include <time.h>
+
+/* for the connection log: how long each step took */
+static long elapsed_ms(struct timespec *since) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+
+    return (now.tv_sec - since->tv_sec) * 1000 +
+           (now.tv_nsec - since->tv_nsec) / 1000000;
+}
+#endif
+
 void packet_stream_new(PacketStream *packet_stream, mudclient *mud) {
 #ifdef WIN32
     if (!winsock_init) {
@@ -179,9 +193,19 @@ void packet_stream_new(PacketStream *packet_stream, mudclient *mud) {
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_protocol = IPPROTO_TCP;
 
+#ifdef IOS
+    struct timespec started;
+    clock_gettime(CLOCK_MONOTONIC, &started);
+    mud_log("connect: looking up %s port %d\n", mud->server, mud->port);
+#endif
+
     int status = getaddrinfo(mud->server, NULL, &hints, &result);
 
     if (status != 0) {
+#ifdef IOS
+        mud_error("connect: lookup failed after %ld ms\n",
+                  elapsed_ms(&started));
+#endif
         mud_error("getaddrinfo(): %s\n", gai_strerror(status));
         packet_stream->closed = 1;
         return;
@@ -198,6 +222,14 @@ void packet_stream_new(PacketStream *packet_stream, mudclient *mud) {
     }
 
     freeaddrinfo(result);
+
+#ifdef IOS
+    char address[INET_ADDRSTRLEN] = {0};
+    inet_ntop(AF_INET, &server_addr.sin_addr, address, sizeof(address));
+    mud_log("connect: %s is %s (%ld ms), connecting\n", mud->server, address,
+            elapsed_ms(&started));
+    clock_gettime(CLOCK_MONOTONIC, &started);
+#endif
 #endif
 
 #ifdef __SWITCH__
@@ -296,6 +328,10 @@ void packet_stream_new(PacketStream *packet_stream, mudclient *mud) {
                     ret = 0;
                 }
             } else if (ret == 0) {
+#ifdef IOS
+                mud_error("connect: timed out after %ld ms\n",
+                          elapsed_ms(&started));
+#endif
                 mud_error("connect() timeout\n");
                 packet_stream_close(packet_stream);
                 return;
@@ -305,10 +341,17 @@ void packet_stream_new(PacketStream *packet_stream, mudclient *mud) {
 #endif /* not EMSCRIPTEN */
 
     if (ret < 0 && errno != 0) {
+#ifdef IOS
+        mud_error("connect: failed after %ld ms\n", elapsed_ms(&started));
+#endif
         mud_error("connect() error: %s (%d)\n", strerror(errno), errno);
         packet_stream_close(packet_stream);
         return;
     }
+
+#ifdef IOS
+    mud_log("connect: connected in %ld ms\n", elapsed_ms(&started));
+#endif
 
     packet_stream->closed = 0;
     packet_stream->packet_end = 3;
@@ -414,6 +457,9 @@ int packet_stream_read_bytes(PacketStream *packet_stream, int length,
             read_duration += 1;
 
             if (read_duration >= 5000) {
+#ifdef IOS
+                mud_error("connect: no reply from the server in time\n");
+#endif
                 packet_stream_close(packet_stream);
                 return -1;
             } else {

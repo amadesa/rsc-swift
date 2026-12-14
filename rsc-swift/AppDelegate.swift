@@ -8,6 +8,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        #if DEBUG
+        ConnectionLog.shared.start()
+        #endif
+
         GameClient.registerDefaults()
 
         // before anything else, as iOS may have started the app in the
