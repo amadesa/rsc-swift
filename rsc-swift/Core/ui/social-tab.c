@@ -1,4 +1,5 @@
 #include "social-tab.h"
+#include "../protocol-235.h"
 
 static const char *social_tabs[] = {"Friends", "Ignore"};
 
@@ -526,6 +527,27 @@ void mudclient_draw_social_input(mudclient *mud) {
                                    FONT_BOLD_14, WHITE);
 
         char *message = mud->input_pm_final;
+
+#ifndef REVISION_177
+        if (message[0] != '\0' && mud->packet_stream->protocol_235) {
+            /* sent as typed, to the name the server gave (so Global$ for
+             * global chat); the server echoes it once it's delivered
+             * (protocol-235.c) */
+            char target[USERNAME_LENGTH + 1];
+            protocol_235_name(mud->private_message_target, target);
+
+            packet_stream_new_packet(mud->packet_stream, CLIENT_PM);
+            mud->packet_stream->native_235 = 1;
+            packet_stream_put_text_235(mud->packet_stream, target);
+            packet_stream_put_rsc_string(mud->packet_stream, message);
+            packet_stream_send_packet(mud->packet_stream);
+
+            memset(mud->input_pm_current, '\0', INPUT_PM_LENGTH + 1);
+            memset(mud->input_pm_final, '\0', INPUT_PM_LENGTH + 1);
+            mud->show_dialog_social_input = 0;
+            break;
+        }
+#endif
 
         if (message[0] != '\0') {
             int length = chat_message_encode(message);

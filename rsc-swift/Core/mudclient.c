@@ -1,4 +1,5 @@
 #include "mudclient.h"
+#include "protocol-235.h"
 
 #ifdef IOS
 #include "relay-transport.h"
@@ -2264,6 +2265,55 @@ void mudclient_login(mudclient *mud, char *username, char *password,
         response = packet_stream_get_byte(mud->packet_stream);
         goto login_response;
     }
+
+#ifndef REVISION_177
+    if (mudclient_wants_protocol_235(mud)) {
+        /* the later login (protocol-235.c). it asks for no session: the
+         * server sends one 640 ms after the connection opens unless the
+         * client sends first, and over the relay either could happen, so
+         * wait for it and send after */
+        int session = packet_stream_get_int(mud->packet_stream);
+        mud_log("protocol 235: session %s\n", session != 0 ? "given" : "none");
+
+        uint32_t keys[4];
+#ifdef __APPLE__
+        arc4random_buf(keys, sizeof(keys));
+#else
+        for (int i = 0; i < 4; i++) {
+            keys[i] = (uint32_t)rand() << 16 ^ (uint32_t)rand();
+        }
+#endif
+
+        packet_stream_new_packet(mud->packet_stream, CLIENT_LOGIN);
+        packet_stream_put_byte(mud->packet_stream, reconnecting);
+        packet_stream_put_int(mud->packet_stream, PROTOCOL_235_VERSION);
+        packet_stream_put_login_block_235(mud->packet_stream,
+                                          formatted_username,
+                                          formatted_password, keys);
+
+        if (packet_stream_flush_packet(mud->packet_stream) < 0) {
+            goto login_fail;
+        }
+
+        /* from here, packets are rewritten both ways */
+        mud->packet_stream->protocol_235 = 1;
+
+        if (!reconnecting) {
+            protocol_235_reset();
+        }
+
+        response = packet_stream_get_byte(mud->packet_stream);
+        mud_log("protocol 235: login response %d\n", response);
+
+        /* success is 64 and up, by the account's group, with no separate
+         * code for reconnecting */
+        if (response >= 0 && (response & 0x40) != 0) {
+            response = 0;
+        }
+
+        goto login_response;
+    }
+#endif
 
 #ifdef REVISION_177
     int session_id = packet_stream_get_int(mud->packet_stream);

@@ -74,6 +74,13 @@ struct PacketStream {
 
     /* the May 2001 protocol (2001Scape): two byte lengths and no ISAAC */
     int retro;
+
+    /* the later protocol (protocol-235.c): packets are built as 203 ones
+     * and rewritten as they're sent, their opcodes going through ISAAC only
+     * then, so that one the server wouldn't take can be dropped. native_235
+     * marks one already built in its 235 form */
+    int protocol_235;
+    int native_235;
     int max_read_tries;
     int8_t packet_data[PACKET_BUFFER_LENGTH];
     int packet_end;
@@ -134,6 +141,18 @@ void packet_stream_put_password(PacketStream *packet_stream, int session_id,
 void packet_stream_put_login_block(PacketStream *packet_stream,
                                    const char *username, const char *password,
                                    uint32_t *isaac_keys, uint32_t uuid);
+
+/* the later protocol's login blocks (protocol-235.c): the keys and password
+ * RSA-encrypted, then the username XTEA-encrypted with the keys */
+void packet_stream_put_login_block_235(PacketStream *packet_stream,
+                                       const char *username,
+                                       const char *password,
+                                       uint32_t *isaac_keys);
+
+/* in a packet built in its 235 form: a name or a command between zero
+ * bytes, and chat text as a Huffman string */
+void packet_stream_put_text_235(PacketStream *packet_stream, const char *s);
+void packet_stream_put_rsc_string(PacketStream *packet_stream, const char *s);
 #endif
 int packet_stream_get_byte(PacketStream *packet_stream);
 int packet_stream_get_short(PacketStream *packet_stream);

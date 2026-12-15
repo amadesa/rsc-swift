@@ -1,4 +1,6 @@
 #include "packet-stream.h"
+#include "protocol-235-cipher.h"
+#include "protocol-235.h"
 #include "retro-packets.h"
 
 #ifdef IOS
@@ -598,8 +600,11 @@ void packet_stream_new_packet(PacketStream *packet_stream,
         }
     }
 
+    packet_stream->native_235 = 0;
+
 #ifndef NO_ISAAC
-    if (packet_stream->isaac_ready) {
+    /* in 235 the opcode goes through ISAAC when the packet is sent */
+    if (packet_stream->isaac_ready && !packet_stream->protocol_235) {
         opcode = opcode + isaac_next(&packet_stream->isaac_out);
     }
 #endif
@@ -697,6 +702,50 @@ void packet_stream_send_packet(PacketStream *packet_stream) {
             packet_stream->packet_start + 2 + translated_length;
     }
 
+    if (packet_stream->protocol_235) {
+        /* the packet was built in its 203 form, its opcode as it is: rewrite
+         * it as the 235 one, and drop it if the server won't take it (which
+         * would leave its ISAAC out of step with ours for good) */
+        int8_t *packet = packet_stream->packet_data + packet_stream->packet_start + 2;
+        int opcode = packet[0] & 0xff;
+        int payload_length =
+            packet_stream->packet_end - packet_stream->packet_start - 3;
+        int room = PACKET_BUFFER_LENGTH - packet_stream->packet_start - 3;
+        int translated_length = payload_length;
+
+        if (!packet_stream->native_235) {
+            int8_t translated[PACKET_BUFFER_LENGTH];
+
+            translated_length = protocol_235_translate_client_packet(
+                opcode, packet + 1, payload_length, translated,
+                room < PACKET_BUFFER_LENGTH ? room : PACKET_BUFFER_LENGTH);
+
+            if (translated_length >= 0) {
+                memcpy(packet + 1, translated, translated_length);
+            }
+        }
+
+        if (translated_length < 0 ||
+            !protocol_235_packet_valid(opcode, translated_length)) {
+            if (translated_length >= 0) {
+                mud_log("protocol 235: not sending packet %d (%d bytes)\n",
+                        opcode, translated_length);
+            }
+
+            packet_stream->packet_end = packet_stream->packet_start + 3;
+            return;
+        }
+
+        packet_stream->packet_end =
+            packet_stream->packet_start + 3 + translated_length;
+
+#ifndef NO_ISAAC
+        if (packet_stream->isaac_ready) {
+            packet[0] = (opcode + isaac_next(&packet_stream->isaac_out)) & 0xff;
+        }
+#endif
+    }
+
     int length = packet_stream->packet_end - packet_stream->packet_start - 2;
 
     if (packet_stream->retro) {
@@ -762,8 +811,10 @@ void packet_stream_put_string(PacketStream *packet_stream, char *s) {
 }
 
 #ifndef NO_RSA
+/* the block's length is a byte, or in 235 a short */
 static void packet_stream_put_rsa(PacketStream *packet_stream,
-                                  void *input, size_t input_len) {
+                                  void *input, size_t input_len,
+                                  int short_length) {
     uint8_t result[64] = {0};
     int res_len;
 
@@ -785,7 +836,11 @@ static void packet_stream_put_rsa(PacketStream *packet_stream,
      * or a dropped connection) */
     int needs_sign = (block[0] & 0x80) != 0;
 
-    packet_stream_put_byte(packet_stream, sizeof(block) + needs_sign);
+    if (short_length) {
+        packet_stream_put_short(packet_stream, sizeof(block) + needs_sign);
+    } else {
+        packet_stream_put_byte(packet_stream, sizeof(block) + needs_sign);
+    }
 
     if (needs_sign) {
         packet_stream_put_byte(packet_stream, 0);
@@ -847,11 +902,108 @@ void packet_stream_put_login_block(PacketStream *packet_stream,
 #endif
 
 #ifndef NO_RSA
-    packet_stream_put_rsa(packet_stream, input_block, p - input_block);
+    packet_stream_put_rsa(packet_stream, input_block, p - input_block, 0);
 #else
     packet_stream_put_byte(packet_stream, p - input_block);
     packet_stream_put_bytes(packet_stream, input_block, 0, p - input_block);
 #endif
+}
+#endif
+
+#ifndef REVISION_177
+static void random_bytes(uint8_t *out, size_t length) {
+#ifdef __APPLE__
+    arc4random_buf(out, length);
+#else
+    for (size_t i = 0; i < length; i++) {
+        out[i] = rand() & 0xff;
+    }
+#endif
+}
+
+void packet_stream_put_login_block_235(PacketStream *packet_stream,
+                                       const char *username,
+                                       const char *password,
+                                       uint32_t *isaac_keys) {
+    /* 10 (for the server to see it decrypted right), the ISAAC keys, the
+     * password in 20 bytes padded with spaces, then an unused byte and
+     * nonces, which the server only keeps (and turns away if it has seen
+     * them before) */
+    uint8_t rsa_block[61];
+    rsa_block[0] = 10;
+
+    for (int i = 0; i < 4; i++) {
+        write_unsigned_int(rsa_block, 1 + i * 4, isaac_keys[i]);
+    }
+
+    size_t password_length = strlen(password);
+
+    if (password_length > PASSWORD_LENGTH) {
+        password_length = PASSWORD_LENGTH;
+    }
+
+    memset(rsa_block + 17, ' ', PASSWORD_LENGTH);
+    memcpy(rsa_block + 17, password, password_length);
+    random_bytes(rsa_block + 37, sizeof(rsa_block) - 37);
+
+#ifndef NO_ISAAC
+    memset(packet_stream->isaac_in.randrsl, 0,
+           sizeof(packet_stream->isaac_in.randrsl));
+
+    memset(packet_stream->isaac_out.randrsl, 0,
+           sizeof(packet_stream->isaac_out.randrsl));
+
+    for (unsigned int i = 0; i < 4; ++i) {
+        packet_stream->isaac_in.randrsl[i] = isaac_keys[i];
+        packet_stream->isaac_out.randrsl[i] = isaac_keys[i];
+    }
+
+    isaac_init(&packet_stream->isaac_in, 1);
+    isaac_init(&packet_stream->isaac_out, 1);
+    packet_stream->isaac_ready = 1;
+#endif
+
+#ifndef NO_RSA
+    packet_stream_put_rsa(packet_stream, rsa_block, sizeof(rsa_block), 1);
+#else
+    packet_stream_put_short(packet_stream, sizeof(rsa_block));
+    packet_stream_put_bytes(packet_stream, rsa_block, 0, sizeof(rsa_block));
+#endif
+
+    /* limit30 (0), more nonces, and the username without its padding */
+    uint8_t xtea_block[25 + USERNAME_LENGTH];
+    random_bytes(xtea_block, 25);
+    xtea_block[0] = 0;
+
+    size_t username_length = strlen(username);
+
+    while (username_length > 0 && username[username_length - 1] == ' ') {
+        username_length--;
+    }
+
+    if (username_length > USERNAME_LENGTH) {
+        username_length = USERNAME_LENGTH;
+    }
+
+    memcpy(xtea_block + 25, username, username_length);
+
+    int xtea_length = 25 + (int)username_length;
+    xtea_encrypt(xtea_block, xtea_length, isaac_keys);
+
+    packet_stream_put_short(packet_stream, xtea_length);
+    packet_stream_put_bytes(packet_stream, xtea_block, 0, xtea_length);
+}
+
+void packet_stream_put_text_235(PacketStream *packet_stream, const char *s) {
+    packet_stream_put_byte(packet_stream, 0);
+    packet_stream_put_bytes(packet_stream, (void *)s, 0, strlen(s));
+    packet_stream_put_byte(packet_stream, 0);
+}
+
+void packet_stream_put_rsc_string(PacketStream *packet_stream, const char *s) {
+    uint8_t encoded[RSC_STRING_MAX * 3 + 2];
+    int length = rsc_string_encode(s, encoded, sizeof(encoded));
+    packet_stream_put_bytes(packet_stream, encoded, 0, length);
 }
 #endif
 
@@ -881,7 +1033,7 @@ void packet_stream_put_password(PacketStream *packet_stream, int session_id,
 
         password_index += 7;
 #ifndef NO_RSA
-        packet_stream_put_rsa(packet_stream, encoded, sizeof(encoded));
+        packet_stream_put_rsa(packet_stream, encoded, sizeof(encoded), 0);
 #else
         packet_stream_put_byte(packet_stream, sizeof(encoded));
         packet_stream_put_bytes(packet_stream, encoded, 0, sizeof(encoded));

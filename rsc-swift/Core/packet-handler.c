@@ -1,4 +1,5 @@
 #include "packet-handler.h"
+#include "protocol-235.h"
 
 void mudclient_update_ground_item_models(mudclient *mud) {
     for (int i = 0; i < GROUND_ITEMS_MAX; i++) {
@@ -148,6 +149,12 @@ void mudclient_packet_tick(mudclient *mud) {
         opcode = (opcode - isaac_next(&mud->packet_stream->isaac_in)) & 0xff;
     }
 #endif
+
+    if (mud->packet_stream->protocol_235) {
+        /* the later protocol, translated into the handlers below */
+        mudclient_protocol_235_packet(mud, opcode, data, size);
+        return;
+    }
 
     mudclient_handle_packet(mud, opcode, data, size);
 }

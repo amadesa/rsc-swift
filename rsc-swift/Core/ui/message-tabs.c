@@ -550,6 +550,15 @@ void mudclient_handle_message_tabs_input(mudclient *mud) {
             } else {
                 mudclient_send_command_string(mud, message + 2);
             }
+#ifndef REVISION_177
+        } else if (mud->packet_stream->protocol_235) {
+            /* sent as typed, capitals and all; the server shows it back to
+             * us, so it isn't shown here */
+            packet_stream_new_packet(mud->packet_stream, CLIENT_CHAT);
+            mud->packet_stream->native_235 = 1;
+            packet_stream_put_rsc_string(mud->packet_stream, message);
+            packet_stream_send_packet(mud->packet_stream);
+#endif
         } else {
             int encoded_length = chat_message_encode(message);
 

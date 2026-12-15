@@ -1797,9 +1797,10 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient.c b/mudclient.c
 --- a/mudclient.c	2026-10-04 22:23:17
-+++ b/mudclient.c	2026-12-13 20:13:43
-@@ -1,5 +1,9 @@
++++ b/mudclient.c	2026-12-15 11:57:26
+@@ -1,5 +1,10 @@
  #include "mudclient.h"
++#include "protocol-235.h"
  
 +#ifdef IOS
 +#include "relay-transport.h"
@@ -1808,7 +1809,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef EMSCRIPTEN
  /* clang doesn't know what triple equals is, understandably */
  /* clang-format off */
-@@ -170,6 +174,13 @@
+@@ -170,6 +175,13 @@
  
  void mudclient_resize(mudclient *mud) {
  #if !defined(WII) && !defined(_3DS)
@@ -1822,7 +1823,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      SDL_FreeSurface(mud->screen);
      SDL_FreeSurface(mud->pixel_surface);
  
-@@ -197,6 +208,7 @@
+@@ -197,6 +209,7 @@
  #ifdef RENDER_SW
          mud->surface->pixels = mud->pixel_surface->pixels;
  #endif
@@ -1830,7 +1831,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  #ifdef RENDER_GL
          free(mud->surface->pixels);
-@@ -214,6 +226,22 @@
+@@ -214,6 +227,22 @@
          panel_destroy(mud->panel_login_worldlist);
          free(mud->panel_login_worldlist);
  
@@ -1853,7 +1854,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          panel_destroy(mud->panel_login_existing_user);
          free(mud->panel_login_existing_user);
  
-@@ -221,9 +249,17 @@
+@@ -221,9 +250,17 @@
  
          mudclient_create_login_panels(mud);
  
@@ -1871,7 +1872,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          mudclient_create_appearance_panel(mud);
  
          mud->scene->raster = mud->surface->pixels;
-@@ -271,31 +307,47 @@
+@@ -271,31 +308,47 @@
              mud->panel_appearance->offset_y = dynamic_offset_y;
          }
  
@@ -1927,7 +1928,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              }
          }
  
-@@ -960,6 +1012,10 @@
+@@ -960,6 +1013,10 @@
  #elif defined(_3DS) || defined(__SWITCH__)
      char prefixed_file[PATH_MAX];
      snprintf(prefixed_file, sizeof(prefixed_file), "romfs:/%s", file);
@@ -1938,7 +1939,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
      char prefixed_file[PATH_MAX];
      snprintf(prefixed_file, sizeof(prefixed_file), "./cache/%s", file);
-@@ -970,6 +1026,17 @@
+@@ -970,6 +1027,17 @@
      FILE *archive_stream = fopen(prefixed_file, "rb");
  #endif
  
@@ -1956,7 +1957,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      /* attempt to read cache from the current working directory first */
      if (archive_stream == NULL) {
          /* cwd failed, now try the xdg home directory... */
-@@ -1118,8 +1185,16 @@
+@@ -1118,8 +1186,16 @@
          return;
      }
  
@@ -1975,7 +1976,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      free(config_jag);
  
      /*int8_t *filter_jag = mudclient_read_data_file(
-@@ -1245,6 +1320,17 @@
+@@ -1245,6 +1321,17 @@
      free(index_dat);
  }
  
@@ -1993,7 +1994,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  static void mudclient_load_media_tga(mudclient *mud, void *media_jag) {
      void *data;
      size_t len;
-@@ -1253,75 +1339,91 @@
+@@ -1253,75 +1340,91 @@
      assert(data != NULL);
      surface_parse_sprite_tga(mud->surface, mud->sprite_media,
                           data, len, 1, 1);
@@ -2088,7 +2089,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      int sprite_count = game_data.item_sprite_count;
  
-@@ -1345,6 +1447,7 @@
+@@ -1345,6 +1448,7 @@
  
          surface_parse_sprite_tga(mud->surface, mud->sprite_item + (i - 1) * 30,
                               data, len, 10, i < 7 ? 3 : 1);
@@ -2096,7 +2097,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
  }
  
-@@ -1507,6 +1610,13 @@
+@@ -1507,6 +1611,13 @@
              if (older_is_better) {
                  surface_parse_sprite_tga(mud->surface, animation_index,
                                           animation_dat, len, 15, 1);
@@ -2110,7 +2111,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              } else {
                  surface_parse_sprite(mud->surface, animation_index,
                                       animation_dat, animation_index_dat, 15);
-@@ -1539,6 +1649,9 @@
+@@ -1539,6 +1650,9 @@
                  if (older_is_better) {
                      surface_parse_sprite_tga(mud->surface, animation_index + 15,
                                               a_dat, len, 3, 1);
@@ -2120,7 +2121,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                  } else {
                      surface_parse_sprite(mud->surface, animation_index + 15,
                                           a_dat, a_index_dat, 3);
-@@ -1561,6 +1674,9 @@
+@@ -1561,6 +1675,9 @@
                  if (older_is_better) {
                      surface_parse_sprite_tga(mud->surface, animation_index + 18,
                                               f_dat, len, 9, 1);
@@ -2130,7 +2131,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                  } else {
                      surface_parse_sprite(mud->surface, animation_index + 18,
                                           f_dat, f_index_dat, 9);
-@@ -1613,8 +1729,17 @@
+@@ -1613,8 +1730,17 @@
          return;
      }
  
@@ -2149,7 +2150,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      scene_allocate_textures(mud->scene, game_data.texture_count, 7, 11);
  
      char file_name[255] = {0};
-@@ -1627,16 +1752,29 @@
+@@ -1627,16 +1753,29 @@
              continue;
          }
  #endif
@@ -2183,7 +2184,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          surface_draw_box(surface, 0, 0, 128, 128, MAGENTA);
          surface_draw_sprite(surface, 0, 0, mud->sprite_texture);
  
-@@ -1729,21 +1867,27 @@
+@@ -1729,21 +1868,27 @@
          return;
      }
  
@@ -2214,7 +2215,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                        models_filename);
  
              game_model_new_alloc(game_model, 1, 1);
-@@ -1855,7 +1999,9 @@
+@@ -1855,7 +2000,9 @@
      mud->world->map_pack = mudclient_read_data_file(
          mud, jag, "map", 70);
  
@@ -2225,7 +2226,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          snprintf(jag, sizeof(jag), "maps%d.mem", mud->options->version_maps);
          mud->world->member_map_pack = mudclient_read_data_file(
              mud, jag, "members map", 75);
-@@ -1893,6 +2039,12 @@
+@@ -1893,6 +2040,12 @@
      mud->login_screen = 0;
      mud->logged_in = 1;
  
@@ -2238,7 +2239,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      memset(mud->input_pm_current, '\0', INPUT_PM_LENGTH + 1);
      memset(mud->input_pm_final, '\0', INPUT_PM_LENGTH + 1);
  
-@@ -2047,6 +2199,12 @@
+@@ -2047,6 +2200,12 @@
          strcpy(mud->password, password);
      }
  
@@ -2251,7 +2252,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      char formatted_username[USERNAME_LENGTH + 1] = {0};
      format_auth_string(username, USERNAME_LENGTH, formatted_username);
  
-@@ -2083,6 +2241,30 @@
+@@ -2083,6 +2242,79 @@
          goto login_fail;
      }
  
@@ -2279,10 +2280,59 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +        goto login_response;
 +    }
 +
++#ifndef REVISION_177
++    if (mudclient_wants_protocol_235(mud)) {
++        /* the later login (protocol-235.c). it asks for no session: the
++         * server sends one 640 ms after the connection opens unless the
++         * client sends first, and over the relay either could happen, so
++         * wait for it and send after */
++        int session = packet_stream_get_int(mud->packet_stream);
++        mud_log("protocol 235: session %s\n", session != 0 ? "given" : "none");
++
++        uint32_t keys[4];
++#ifdef __APPLE__
++        arc4random_buf(keys, sizeof(keys));
++#else
++        for (int i = 0; i < 4; i++) {
++            keys[i] = (uint32_t)rand() << 16 ^ (uint32_t)rand();
++        }
++#endif
++
++        packet_stream_new_packet(mud->packet_stream, CLIENT_LOGIN);
++        packet_stream_put_byte(mud->packet_stream, reconnecting);
++        packet_stream_put_int(mud->packet_stream, PROTOCOL_235_VERSION);
++        packet_stream_put_login_block_235(mud->packet_stream,
++                                          formatted_username,
++                                          formatted_password, keys);
++
++        if (packet_stream_flush_packet(mud->packet_stream) < 0) {
++            goto login_fail;
++        }
++
++        /* from here, packets are rewritten both ways */
++        mud->packet_stream->protocol_235 = 1;
++
++        if (!reconnecting) {
++            protocol_235_reset();
++        }
++
++        response = packet_stream_get_byte(mud->packet_stream);
++        mud_log("protocol 235: login response %d\n", response);
++
++        /* success is 64 and up, by the account's group, with no separate
++         * code for reconnecting */
++        if (response >= 0 && (response & 0x40) != 0) {
++            response = 0;
++        }
++
++        goto login_response;
++    }
++#endif
++
  #ifdef REVISION_177
      int session_id = packet_stream_get_int(mud->packet_stream);
      mud->session_id = session_id;
-@@ -2134,7 +2316,7 @@
+@@ -2134,7 +2366,7 @@
  
      packet_stream_get_byte(mud->packet_stream);
  
@@ -2291,7 +2341,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
  #ifdef _3DS
      mud_log("Verb: Session id: %lld\n", session_id); /* ? */
-@@ -2160,9 +2342,10 @@
+@@ -2160,9 +2392,10 @@
          goto login_fail;
      }
  
@@ -2303,7 +2353,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      mud_log("Login response: %d\n", response);
  
      if (response == 0 || response == 1 || response == 25) {
-@@ -2175,12 +2358,33 @@
+@@ -2175,12 +2408,33 @@
          strcpy(mud->options->password,
                 mud->options->remember_password ? password : "");
  
@@ -2337,7 +2387,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          return;
      }
  
-@@ -2310,6 +2514,18 @@
+@@ -2310,6 +2564,18 @@
          mud->login_screen = LOGIN_STAGE_EXISTING;
      }
  
@@ -2356,7 +2406,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      mudclient_show_login_screen_status(
          mud, "Sorry! Unable to connect.",
          "Check internet settings or try another world");
-@@ -2558,6 +2774,9 @@
+@@ -2558,6 +2824,9 @@
  #endif
  
  void mudclient_start_game(mudclient *mud) {
@@ -2366,7 +2416,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      mudclient_load_game_config(mud);
  
      if (mud->error_loading_data) {
-@@ -2628,6 +2847,10 @@
+@@ -2628,6 +2897,10 @@
  
  #ifdef RENDER_3DS_GL
      scene_set_bounds(mud->scene, mud->game_width, mud->game_height);
@@ -2377,7 +2427,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
      scene_set_bounds(mud->scene, mud->game_width, mud->game_height - 12);
  #endif
-@@ -3088,6 +3311,12 @@
+@@ -3088,6 +3361,12 @@
  }
  
  void mudclient_lost_connection(mudclient *mud) {
@@ -2390,7 +2440,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifndef REVISION_177
      mud->system_update = 0;
  #endif
-@@ -3218,10 +3447,10 @@
+@@ -3218,10 +3497,10 @@
  
      int is_touch = mudclient_is_touch(mud);
  
@@ -2404,7 +2454,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      if (mud->mouse_scroll_delta != 0 &&
          (mud->show_ui_tab == 0 || mud->show_ui_tab == MAP_TAB) &&
-@@ -3586,6 +3815,10 @@
+@@ -3586,6 +3865,10 @@
  
      if (mud->logged_in == 0) {
          mud->mouse_action_timeout = 0;
@@ -2415,7 +2465,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          mudclient_handle_login_screen_input(mud);
      } else if (mud->logged_in == 1) {
          mud->mouse_action_timeout++;
-@@ -4200,6 +4433,8 @@
+@@ -4200,6 +4483,8 @@
  }
  
  void mudclient_draw_ui(mudclient *mud) {
@@ -2424,7 +2474,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      mudclient_draw_ui_tabs(mud);
  
      int no_menus = !mud->show_option_menu && !mud->show_right_click_menu;
-@@ -4279,7 +4514,7 @@
+@@ -4279,7 +4564,7 @@
  
          mudclient_set_active_ui_tab(mud, no_menus);
  
@@ -2433,7 +2483,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              mudclient_draw_combat_style(mud);
          }
  
-@@ -4829,9 +5064,11 @@
+@@ -4829,9 +5114,11 @@
          sprintf(fps, "Fps: %d", mud->fps);
  
          surface_draw_string(mud->surface, fps,
@@ -2447,7 +2497,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
  
  #ifndef REVISION_177
-@@ -4857,14 +5094,15 @@
+@@ -4857,14 +5144,15 @@
          mud->is_in_wilderness = wilderness_depth > 0;
  
          if (mud->is_in_wilderness) {
@@ -2467,7 +2517,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
              int wilderness_level = 1 + (wilderness_depth / 6);
  
-@@ -4872,8 +5110,7 @@
+@@ -4872,8 +5160,7 @@
              sprintf(formatted_level, "Level: %d", wilderness_level);
  
              surface_draw_string_centre(mud->surface, formatted_level, x + 12,
@@ -2477,7 +2527,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
              if (mud->show_wilderness_warning == 0) {
                  mud->show_wilderness_warning = 2;
-@@ -4890,10 +5127,21 @@
+@@ -4890,10 +5177,21 @@
      mudclient_draw_chat_message_tabs_panel(mud);
      mudclient_draw_ui(mud);
  
@@ -2501,7 +2551,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          mud->surface->draw_string_shadow = 1;
          mudclient_draw_status_bars(mud);
      }
-@@ -5012,7 +5260,7 @@
+@@ -5012,7 +5310,7 @@
      int new_width = MUD_WIDTH;
      int new_height = MUD_HEIGHT;
  
@@ -2510,7 +2560,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef RENDER_GL
      SDL_Window *window = mud->gl_window;
  #else
-@@ -5028,6 +5276,10 @@
+@@ -5028,6 +5326,10 @@
      SDL_GetWindowSize(window, &new_width, &new_height);
  #endif
  
@@ -2521,7 +2571,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef ANDROID
      mudclient_full_width = new_width;
      mudclient_full_height = new_height;
-@@ -5071,8 +5323,21 @@
+@@ -5071,8 +5373,21 @@
  #endif
  
          // TODO change 12 to bar height - 1
@@ -2544,7 +2594,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef RENDER_GL
          mudclient_update_fov(mud);
  #endif
-@@ -5082,10 +5347,19 @@
+@@ -5082,10 +5397,19 @@
  }
  
  
@@ -2565,7 +2615,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      return 1; // TODO maybe still make this toggleable
  #elif defined(EMSCRIPTEN)
      return browser_is_touch();
-@@ -5109,6 +5383,8 @@
+@@ -5109,6 +5433,8 @@
      (void)is_centred;
  #ifdef ANDROID
      SDL_StartTextInput();
@@ -2574,7 +2624,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #elif defined(EMSCRIPTEN)
      int is_scaled = mudclient_is_ui_scaled(mud);
  
-@@ -5231,6 +5507,12 @@
+@@ -5231,6 +5557,12 @@
          if (!aptMainLoop()) {
              return;
          }
@@ -2587,7 +2637,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
          mudclient_draw(mud);
  #endif
-@@ -5407,6 +5689,8 @@
+@@ -5407,6 +5739,8 @@
  #elif defined(_3DS)
      mud->_3ds_sound_position = 0;
      mud->_3ds_sound_length = length * 2;
@@ -2596,7 +2646,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #elif defined(SDL_VERSION_ATLEAST)
  #if SDL_VERSION_ATLEAST(2, 0, 4)
      SDL_PauseAudio(0);
-@@ -5610,6 +5894,9 @@
+@@ -5610,6 +5944,9 @@
      char **argv;
  
      argv = (char**)CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -2987,8 +3037,14 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/packet-handler.c b/packet-handler.c
 --- a/packet-handler.c	2026-10-04 22:23:17
-+++ b/packet-handler.c	2026-11-16 09:04:48
-@@ -134,6 +134,13 @@
++++ b/packet-handler.c	2026-12-15 11:57:34
+@@ -1,4 +1,5 @@
+ #include "packet-handler.h"
++#include "protocol-235.h"
+ 
+ void mudclient_update_ground_item_models(mudclient *mud) {
+     for (int i = 0; i < GROUND_ITEMS_MAX; i++) {
+@@ -134,6 +135,13 @@
      }
  
      int8_t *data = mud->incoming_packet;
@@ -3002,10 +3058,16 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      ServerOpcode opcode = data[0] & 0xff;
  
  #ifndef NO_ISAAC
-@@ -142,6 +149,12 @@
+@@ -142,6 +150,18 @@
      }
  #endif
  
++    if (mud->packet_stream->protocol_235) {
++        /* the later protocol, translated into the handlers below */
++        mudclient_protocol_235_packet(mud, opcode, data, size);
++        return;
++    }
++
 +    mudclient_handle_packet(mud, opcode, data, size);
 +}
 +
@@ -3015,7 +3077,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      switch (opcode) {
      case SERVER_WORLD_INFO:
          if (mud->local_player_server_index >= PLAYERS_SERVER_MAX) {
-@@ -1472,6 +1485,7 @@
+@@ -1472,6 +1492,7 @@
      }
      case SERVER_APPEARANCE: {
          mud->show_appearance_change = 1;
@@ -3023,7 +3085,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          break;
      }
      case SERVER_SLEEP_OPEN: {
-@@ -1917,6 +1931,19 @@
+@@ -1917,6 +1938,19 @@
          mud->settings_camera_auto = get_unsigned_byte(data, 1, size);
          mud->settings_mouse_button_one = get_unsigned_byte(data, 2, size);
          mud->settings_sound_disabled = get_unsigned_byte(data, 3, size);
@@ -3064,9 +3126,11 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/packet-stream.c b/packet-stream.c
 --- a/packet-stream.c	2026-10-04 22:23:17
-+++ b/packet-stream.c	2026-11-18 13:03:33
-@@ -1,5 +1,10 @@
++++ b/packet-stream.c	2026-12-15 11:57:04
+@@ -1,5 +1,12 @@
  #include "packet-stream.h"
++#include "protocol-235-cipher.h"
++#include "protocol-235.h"
 +#include "retro-packets.h"
  
 +#ifdef IOS
@@ -3076,7 +3140,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef HAVE_SIGNALS
  #include <signal.h>
  #endif
-@@ -88,6 +93,20 @@
+@@ -88,6 +95,20 @@
  }
  #endif
  
@@ -3097,7 +3161,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  void packet_stream_new(PacketStream *packet_stream, mudclient *mud) {
  #ifdef WIN32
      if (!winsock_init) {
-@@ -121,6 +140,27 @@
+@@ -121,6 +142,27 @@
  
      int ret = 0;
  
@@ -3125,7 +3189,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef WII
      char local_ip[16] = {0};
      char gateway[16] = {0};
-@@ -153,9 +193,19 @@
+@@ -153,9 +195,19 @@
      hints.ai_socktype = SOCK_STREAM;
      hints.ai_protocol = IPPROTO_TCP;
  
@@ -3145,7 +3209,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          mud_error("getaddrinfo(): %s\n", gai_strerror(status));
          packet_stream->closed = 1;
          return;
-@@ -172,7 +222,15 @@
+@@ -172,7 +224,15 @@
      }
  
      freeaddrinfo(result);
@@ -3161,7 +3225,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  #ifdef __SWITCH__
      socketInitializeDefault();
-@@ -270,6 +328,10 @@
+@@ -270,6 +330,10 @@
                      ret = 0;
                  }
              } else if (ret == 0) {
@@ -3172,7 +3236,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                  mud_error("connect() timeout\n");
                  packet_stream_close(packet_stream);
                  return;
-@@ -279,26 +341,60 @@
+@@ -279,26 +343,60 @@
  #endif /* not EMSCRIPTEN */
  
      if (ret < 0 && errno != 0) {
@@ -3238,7 +3302,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      if (bytes < 0) {
          bytes = 0;
-@@ -350,7 +446,7 @@
+@@ -350,7 +448,7 @@
      int offset = 0;
  
      while (length > 0) {
@@ -3247,7 +3311,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          if (bytes > 0) {
              length -= bytes;
              offset += bytes;
-@@ -361,6 +457,9 @@
+@@ -361,6 +459,9 @@
              read_duration += 1;
  
              if (read_duration >= 5000) {
@@ -3257,7 +3321,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                  packet_stream_close(packet_stream);
                  return -1;
              } else {
-@@ -375,11 +474,7 @@
+@@ -375,11 +476,7 @@
  int packet_stream_write_bytes(PacketStream *packet_stream, int8_t *buffer,
                                int offset, int length) {
      if (!packet_stream->closed) {
@@ -3270,7 +3334,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
  
      return -1;
-@@ -415,6 +510,40 @@
+@@ -415,6 +512,40 @@
          return 0;
      }
  
@@ -3311,7 +3375,20 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      if (packet_stream->length == 0 &&
          packet_stream_available_bytes(packet_stream, 2)) {
          packet_stream->length = packet_stream_read_byte(packet_stream);
-@@ -548,10 +677,35 @@
+@@ -469,8 +600,11 @@
+         }
+     }
+ 
++    packet_stream->native_235 = 0;
++
+ #ifndef NO_ISAAC
+-    if (packet_stream->isaac_ready) {
++    /* in 235 the opcode goes through ISAAC when the packet is sent */
++    if (packet_stream->isaac_ready && !packet_stream->protocol_235) {
+         opcode = opcode + isaac_next(&packet_stream->isaac_out);
+     }
+ #endif
+@@ -548,10 +682,79 @@
          0xffff;
  #endif
  
@@ -3335,6 +3412,50 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +            packet_stream->packet_start + 2 + translated_length;
 +    }
 +
++    if (packet_stream->protocol_235) {
++        /* the packet was built in its 203 form, its opcode as it is: rewrite
++         * it as the 235 one, and drop it if the server won't take it (which
++         * would leave its ISAAC out of step with ours for good) */
++        int8_t *packet = packet_stream->packet_data + packet_stream->packet_start + 2;
++        int opcode = packet[0] & 0xff;
++        int payload_length =
++            packet_stream->packet_end - packet_stream->packet_start - 3;
++        int room = PACKET_BUFFER_LENGTH - packet_stream->packet_start - 3;
++        int translated_length = payload_length;
++
++        if (!packet_stream->native_235) {
++            int8_t translated[PACKET_BUFFER_LENGTH];
++
++            translated_length = protocol_235_translate_client_packet(
++                opcode, packet + 1, payload_length, translated,
++                room < PACKET_BUFFER_LENGTH ? room : PACKET_BUFFER_LENGTH);
++
++            if (translated_length >= 0) {
++                memcpy(packet + 1, translated, translated_length);
++            }
++        }
++
++        if (translated_length < 0 ||
++            !protocol_235_packet_valid(opcode, translated_length)) {
++            if (translated_length >= 0) {
++                mud_log("protocol 235: not sending packet %d (%d bytes)\n",
++                        opcode, translated_length);
++            }
++
++            packet_stream->packet_end = packet_stream->packet_start + 3;
++            return;
++        }
++
++        packet_stream->packet_end =
++            packet_stream->packet_start + 3 + translated_length;
++
++#ifndef NO_ISAAC
++        if (packet_stream->isaac_ready) {
++            packet[0] = (opcode + isaac_next(&packet_stream->isaac_out)) & 0xff;
++        }
++#endif
++    }
++
      int length = packet_stream->packet_end - packet_stream->packet_start - 2;
  
 -    if (length >= 160) {
@@ -3348,7 +3469,19 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              (160 + (length / 256)) & 0xff;
  
          packet_stream->packet_data[packet_stream->packet_start + 1] =
-@@ -620,17 +774,25 @@
+@@ -608,8 +811,10 @@
+ }
+ 
+ #ifndef NO_RSA
++/* the block's length is a byte, or in 235 a short */
+ static void packet_stream_put_rsa(PacketStream *packet_stream,
+-                                  void *input, size_t input_len) {
++                                  void *input, size_t input_len,
++                                  int short_length) {
+     uint8_t result[64] = {0};
+     int res_len;
+ 
+@@ -620,17 +825,29 @@
          return;
      }
  
@@ -3369,7 +3502,11 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +     * or a dropped connection) */
 +    int needs_sign = (block[0] & 0x80) != 0;
 +
-+    packet_stream_put_byte(packet_stream, sizeof(block) + needs_sign);
++    if (short_length) {
++        packet_stream_put_short(packet_stream, sizeof(block) + needs_sign);
++    } else {
++        packet_stream_put_byte(packet_stream, sizeof(block) + needs_sign);
++    }
 +
 +    if (needs_sign) {
          packet_stream_put_byte(packet_stream, 0);
@@ -3382,7 +3519,129 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
  }
  #endif
-@@ -756,6 +918,13 @@
+@@ -685,7 +902,7 @@
+ #endif
+ 
+ #ifndef NO_RSA
+-    packet_stream_put_rsa(packet_stream, input_block, p - input_block);
++    packet_stream_put_rsa(packet_stream, input_block, p - input_block, 0);
+ #else
+     packet_stream_put_byte(packet_stream, p - input_block);
+     packet_stream_put_bytes(packet_stream, input_block, 0, p - input_block);
+@@ -693,6 +910,103 @@
+ }
+ #endif
+ 
++#ifndef REVISION_177
++static void random_bytes(uint8_t *out, size_t length) {
++#ifdef __APPLE__
++    arc4random_buf(out, length);
++#else
++    for (size_t i = 0; i < length; i++) {
++        out[i] = rand() & 0xff;
++    }
++#endif
++}
++
++void packet_stream_put_login_block_235(PacketStream *packet_stream,
++                                       const char *username,
++                                       const char *password,
++                                       uint32_t *isaac_keys) {
++    /* 10 (for the server to see it decrypted right), the ISAAC keys, the
++     * password in 20 bytes padded with spaces, then an unused byte and
++     * nonces, which the server only keeps (and turns away if it has seen
++     * them before) */
++    uint8_t rsa_block[61];
++    rsa_block[0] = 10;
++
++    for (int i = 0; i < 4; i++) {
++        write_unsigned_int(rsa_block, 1 + i * 4, isaac_keys[i]);
++    }
++
++    size_t password_length = strlen(password);
++
++    if (password_length > PASSWORD_LENGTH) {
++        password_length = PASSWORD_LENGTH;
++    }
++
++    memset(rsa_block + 17, ' ', PASSWORD_LENGTH);
++    memcpy(rsa_block + 17, password, password_length);
++    random_bytes(rsa_block + 37, sizeof(rsa_block) - 37);
++
++#ifndef NO_ISAAC
++    memset(packet_stream->isaac_in.randrsl, 0,
++           sizeof(packet_stream->isaac_in.randrsl));
++
++    memset(packet_stream->isaac_out.randrsl, 0,
++           sizeof(packet_stream->isaac_out.randrsl));
++
++    for (unsigned int i = 0; i < 4; ++i) {
++        packet_stream->isaac_in.randrsl[i] = isaac_keys[i];
++        packet_stream->isaac_out.randrsl[i] = isaac_keys[i];
++    }
++
++    isaac_init(&packet_stream->isaac_in, 1);
++    isaac_init(&packet_stream->isaac_out, 1);
++    packet_stream->isaac_ready = 1;
++#endif
++
++#ifndef NO_RSA
++    packet_stream_put_rsa(packet_stream, rsa_block, sizeof(rsa_block), 1);
++#else
++    packet_stream_put_short(packet_stream, sizeof(rsa_block));
++    packet_stream_put_bytes(packet_stream, rsa_block, 0, sizeof(rsa_block));
++#endif
++
++    /* limit30 (0), more nonces, and the username without its padding */
++    uint8_t xtea_block[25 + USERNAME_LENGTH];
++    random_bytes(xtea_block, 25);
++    xtea_block[0] = 0;
++
++    size_t username_length = strlen(username);
++
++    while (username_length > 0 && username[username_length - 1] == ' ') {
++        username_length--;
++    }
++
++    if (username_length > USERNAME_LENGTH) {
++        username_length = USERNAME_LENGTH;
++    }
++
++    memcpy(xtea_block + 25, username, username_length);
++
++    int xtea_length = 25 + (int)username_length;
++    xtea_encrypt(xtea_block, xtea_length, isaac_keys);
++
++    packet_stream_put_short(packet_stream, xtea_length);
++    packet_stream_put_bytes(packet_stream, xtea_block, 0, xtea_length);
++}
++
++void packet_stream_put_text_235(PacketStream *packet_stream, const char *s) {
++    packet_stream_put_byte(packet_stream, 0);
++    packet_stream_put_bytes(packet_stream, (void *)s, 0, strlen(s));
++    packet_stream_put_byte(packet_stream, 0);
++}
++
++void packet_stream_put_rsc_string(PacketStream *packet_stream, const char *s) {
++    uint8_t encoded[RSC_STRING_MAX * 3 + 2];
++    int length = rsc_string_encode(s, encoded, sizeof(encoded));
++    packet_stream_put_bytes(packet_stream, encoded, 0, length);
++}
++#endif
++
+ #ifdef REVISION_177
+ void packet_stream_put_password(PacketStream *packet_stream, int session_id,
+                                 char *password) {
+@@ -719,7 +1033,7 @@
+ 
+         password_index += 7;
+ #ifndef NO_RSA
+-        packet_stream_put_rsa(packet_stream, encoded, sizeof(encoded));
++        packet_stream_put_rsa(packet_stream, encoded, sizeof(encoded), 0);
+ #else
+         packet_stream_put_byte(packet_stream, sizeof(encoded));
+         packet_stream_put_bytes(packet_stream, encoded, 0, sizeof(encoded));
+@@ -756,6 +1070,13 @@
  }
  
  void packet_stream_close(PacketStream *packet_stream) {
@@ -3398,8 +3657,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          packet_stream->socket = -1;
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/packet-stream.h b/packet-stream.h
 --- a/packet-stream.h	2026-10-04 22:23:17
-+++ b/packet-stream.h	2026-11-15 21:36:26
-@@ -64,9 +64,16 @@
++++ b/packet-stream.h	2026-12-15 11:56:25
+@@ -64,9 +64,23 @@
  
  struct PacketStream {
      int socket;
@@ -3413,9 +3672,1478 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +    /* the May 2001 protocol (2001Scape): two byte lengths and no ISAAC */
 +    int retro;
++
++    /* the later protocol (protocol-235.c): packets are built as 203 ones
++     * and rewritten as they're sent, their opcodes going through ISAAC only
++     * then, so that one the server wouldn't take can be dropped. native_235
++     * marks one already built in its 235 form */
++    int protocol_235;
++    int native_235;
      int max_read_tries;
      int8_t packet_data[PACKET_BUFFER_LENGTH];
      int packet_end;
+@@ -127,6 +141,18 @@
+ void packet_stream_put_login_block(PacketStream *packet_stream,
+                                    const char *username, const char *password,
+                                    uint32_t *isaac_keys, uint32_t uuid);
++
++/* the later protocol's login blocks (protocol-235.c): the keys and password
++ * RSA-encrypted, then the username XTEA-encrypted with the keys */
++void packet_stream_put_login_block_235(PacketStream *packet_stream,
++                                       const char *username,
++                                       const char *password,
++                                       uint32_t *isaac_keys);
++
++/* in a packet built in its 235 form: a name or a command between zero
++ * bytes, and chat text as a Huffman string */
++void packet_stream_put_text_235(PacketStream *packet_stream, const char *s);
++void packet_stream_put_rsc_string(PacketStream *packet_stream, const char *s);
+ #endif
+ int packet_stream_get_byte(PacketStream *packet_stream);
+ int packet_stream_get_short(PacketStream *packet_stream);
+diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235-cipher.c b/protocol-235-cipher.c
+--- a/protocol-235-cipher.c	1969-12-31 18:00:00
++++ b/protocol-235-cipher.c	2026-12-15 11:53:08
+@@ -0,0 +1,270 @@
++#include "protocol-235-cipher.h"
++
++#include <string.h>
++
++/* the code length of each byte value */
++static const uint8_t code_lengths[256] = {
++    22, 22, 22, 22, 22, 22, 21, 22, 22, 20, 22, 22, 22, 21, 22, 22, /*   0 */
++    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, /*  16 */
++    3,  8,  22, 16, 22, 16, 17, 7,  13, 13, 13, 16, 7,  10, 6,  16, /*  32 */
++    10, 11, 12, 12, 12, 12, 13, 13, 14, 14, 11, 14, 19, 15, 17, 8,  /*  48 */
++    11, 9,  10, 10, 10, 10, 11, 10, 9,  7,  12, 11, 10, 10, 9,  10, /*  64 */
++    10, 12, 10, 9,  8,  12, 12, 9,  14, 8,  12, 17, 16, 17, 22, 13, /*  80 */
++    21, 4,  7,  6,  5,  3,  6,  6,  5,  4,  10, 7,  5,  6,  4,  4,  /*  96 */
++    6,  10, 5,  4,  4,  5,  7,  6,  10, 6,  10, 22, 19, 22, 14, 22, /* 112 */
++    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, /* 128 */
++    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, /* 144 */
++    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, /* 160 */
++    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, /* 176 */
++    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, /* 192 */
++    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, /* 208 */
++    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, /* 224 */
++    22, 22, 22, 22, 22, 22, 21, 22, 21, 22, 22, 22, 21, 22, 22, 22  /* 240 */
++};
++
++/* a binary tree of the codes: each node's two children (0 for none), and
++ * the byte at a leaf (-1 elsewhere). node 0 is the root */
++#define TREE_MAX (256 * 22 + 1)
++
++static int tree_child[TREE_MAX][2];
++static int16_t tree_byte[TREE_MAX];
++static int tree_size;
++
++/* each byte's code, its first bit highest */
++static uint32_t codes[256];
++
++static int built;
++
++static int new_node(void) {
++    int node = tree_size++;
++    tree_child[node][0] = 0;
++    tree_child[node][1] = 0;
++    tree_byte[node] = -1;
++    return node;
++}
++
++/* the first free code (all zeros past where the tree ends) of length bits
++ * below node, which is at depth: into *code. returns 0 if there is none */
++static int first_free(int node, int depth, int length, uint32_t *code) {
++    if (tree_byte[node] >= 0) {
++        return 0; /* a code ends here */
++    }
++
++    if (depth == length) {
++        /* free only if no longer code passes through */
++        return tree_child[node][0] == 0 && tree_child[node][1] == 0;
++    }
++
++    for (int bit = 0; bit < 2; bit++) {
++        int child = tree_child[node][bit];
++
++        if (child == 0) {
++            /* nothing below: the code continues with this bit, then zeros */
++            *code = (*code << 1 | bit) << (length - depth - 1);
++            return 1;
++        }
++
++        uint32_t below = *code << 1 | bit;
++
++        if (first_free(child, depth + 1, length, &below)) {
++            *code = below;
++            return 1;
++        }
++    }
++
++    return 0;
++}
++
++static void build_codes(void) {
++    tree_size = 0;
++    new_node();
++
++    for (int i = 0; i < 256; i++) {
++        int length = code_lengths[i];
++        uint32_t code = 0;
++
++        first_free(0, 0, length, &code);
++        codes[i] = code;
++
++        int node = 0;
++
++        for (int bit = length - 1; bit >= 0; bit--) {
++            int b = (code >> bit) & 1;
++
++            if (tree_child[node][b] == 0) {
++                int child = new_node();
++                tree_child[node][b] = child;
++            }
++
++            node = tree_child[node][b];
++        }
++
++        tree_byte[node] = i;
++    }
++
++    built = 1;
++}
++
++static int text_byte(char c) {
++    unsigned char u = (unsigned char)c;
++    return u >= 32 && u < 127 ? u : '?';
++}
++
++int rsc_string_encode(const char *text, uint8_t *out, int out_max) {
++    if (!built) {
++        build_codes();
++    }
++
++    int count = (int)strlen(text);
++
++    if (count > RSC_STRING_MAX) {
++        count = RSC_STRING_MAX;
++    }
++
++    int offset = 0;
++
++    if (count < 128) {
++        if (out_max < 1) {
++            return 0;
++        }
++
++        out[offset++] = count;
++    } else {
++        if (out_max < 2) {
++            return 0;
++        }
++
++        out[offset++] = (count + 32768) >> 8;
++        out[offset++] = (count + 32768) & 0xff;
++    }
++
++    int bits = 0;
++
++    for (int i = 0; i < count; i++) {
++        int b = text_byte(text[i]);
++        int length = code_lengths[b];
++
++        for (int bit = length - 1; bit >= 0; bit--) {
++            int byte_index = offset + bits / 8;
++
++            if (byte_index >= out_max) {
++                return 0;
++            }
++
++            if (bits % 8 == 0) {
++                out[byte_index] = 0;
++            }
++
++            if ((codes[b] >> bit) & 1) {
++                out[byte_index] |= 0x80 >> (bits % 8);
++            }
++
++            bits++;
++        }
++    }
++
++    return offset + (bits + 7) / 8;
++}
++
++int rsc_string_decode(const int8_t *data, int *offset, int size, char *text,
++                      int text_max) {
++    if (!built) {
++        build_codes();
++    }
++
++    int i = *offset;
++
++    if (text_max > 0) {
++        text[0] = '\0';
++    }
++
++    if (i >= size) {
++        return -1;
++    }
++
++    int count = data[i] & 0xff;
++
++    if (count < 128) {
++        i++;
++    } else {
++        if (i + 2 > size) {
++            return -1;
++        }
++
++        count = (((data[i] & 0xff) << 8) | (data[i + 1] & 0xff)) - 32768;
++        i += 2;
++    }
++
++    int written = 0;
++    int node = 0;
++    int read = 0;
++
++    while (read < count) {
++        if (i >= size) {
++            *offset = i;
++            text[written < text_max ? written : text_max - 1] = '\0';
++            return -1;
++        }
++
++        int byte = data[i++] & 0xff;
++
++        for (int bit = 7; bit >= 0 && read < count; bit--) {
++            node = tree_child[node][(byte >> bit) & 1];
++
++            if (node == 0) {
++                /* not a code: the data is wrong */
++                *offset = size;
++                text[written < text_max ? written : text_max - 1] = '\0';
++                return -1;
++            }
++
++            if (tree_byte[node] >= 0) {
++                int c = tree_byte[node];
++
++                if (written < text_max - 1 && c != 0) {
++                    text[written++] = text_byte((char)c);
++                }
++
++                read++;
++                node = 0;
++            }
++        }
++    }
++
++    if (text_max > 0) {
++        text[written] = '\0';
++    }
++
++    *offset = i;
++    return read;
++}
++
++void xtea_encrypt(uint8_t *data, int length, const uint32_t keys[4]) {
++    const uint32_t delta = 0x9e3779b9;
++
++    for (int block = 0; block + 8 <= length; block += 8) {
++        uint8_t *p = data + block;
++
++        uint32_t v0 = (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 |
++                      (uint32_t)p[2] << 8 | p[3];
++        uint32_t v1 = (uint32_t)p[4] << 24 | (uint32_t)p[5] << 16 |
++                      (uint32_t)p[6] << 8 | p[7];
++
++        uint32_t sum = 0;
++
++        for (int round = 0; round < 32; round++) {
++            v0 += (((v1 << 4) ^ (v1 >> 5)) + v1) ^ (sum + keys[sum & 3]);
++            sum += delta;
++            v1 += (((v0 << 4) ^ (v0 >> 5)) + v0) ^ (sum + keys[(sum >> 11) & 3]);
++        }
++
++        p[0] = v0 >> 24;
++        p[1] = v0 >> 16;
++        p[2] = v0 >> 8;
++        p[3] = v0;
++        p[4] = v1 >> 24;
++        p[5] = v1 >> 16;
++        p[6] = v1 >> 8;
++        p[7] = v1;
++    }
++}
+diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235-cipher.h b/protocol-235-cipher.h
+--- a/protocol-235-cipher.h	1969-12-31 18:00:00
++++ b/protocol-235-cipher.h	2026-12-15 11:53:08
+@@ -0,0 +1,36 @@
++#ifndef _H_PROTOCOL_235_CIPHER
++#define _H_PROTOCOL_235_CIPHER
++
++/*
++ * the text and login ciphers of the later (235) protocol.
++ *
++ * chat and private messages are sent as a character count followed by a
++ * Huffman code over bytes, whose code lengths are fixed by the protocol; the
++ * codes themselves are given out in byte order, each the first one free at
++ * its length. the login block's second half is XTEA-encrypted with the
++ * session's ISAAC keys.
++ *
++ * written for rsc-swift from the behaviour of Open-RSC's server (AGPL).
++ */
++
++#include <stdint.h>
++
++/* the most characters taken from or put in one string */
++#define RSC_STRING_MAX 512
++
++/* text as a count (1 or 2 bytes) and its code. returns the bytes written to
++ * out, or 0 if out_max is too small. characters outside printable ASCII
++ * are sent as '?' */
++int rsc_string_encode(const char *text, uint8_t *out, int out_max);
++
++/* the string at data[*offset] (of size bytes) into text (text_max bytes
++ * with its terminator); *offset moves past it. returns the characters read,
++ * or -1 if the data ends first */
++int rsc_string_decode(const int8_t *data, int *offset, int size, char *text,
++                      int text_max);
++
++/* XTEA (32 rounds) over the whole 8 byte blocks of data, as big-endian
++ * pairs; a last partial block is left as it is */
++void xtea_encrypt(uint8_t *data, int length, const uint32_t keys[4]);
++
++#endif
+diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235.c b/protocol-235.c
+--- a/protocol-235.c	1969-12-31 18:00:00
++++ b/protocol-235.c	2026-12-15 12:12:41
+@@ -0,0 +1,1065 @@
++#include "protocol-235.h"
++
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++
++#include "chat-message.h"
++#include "client-opcodes.h"
++#include "packet-handler.h"
++#include "protocol-235-cipher.h"
++#include "server-opcodes.h"
++#include "ui/social-tab.h"
++#include "utility.h"
++
++/* server -> client packets that 203 doesn't have */
++#define SERVER_235_PRIVATE_MESSAGE_SENT 87
++#define SERVER_235_ON_TUTORIAL 111
++#define SERVER_235_LOGOUT 165
++#define SERVER_235_UNUSED_28_BYTES 189
++#define SERVER_235_APPEARANCE_KEEPALIVE 213
++#define SERVER_235_OPEN_RECOVERY 224
++#define SERVER_235_OPEN_DETAILS 232
++#define SERVER_235_IGNORE_NAME_CHANGE 237
++
++/* a friend on another world: 203 sends world 1 as 10 */
++#define FRIEND_OTHER_WORLD 10
++
++#define NAME_BUFFER 32
++#define TEXT_MAX (RSC_STRING_MAX + 1)
++
++int mudclient_wants_protocol_235(mudclient *mud) {
++#if defined(DEBUG) && defined(IOS)
++    /* stage 1: only RSC Preservation, and only in development builds. the
++     * other worlds on the same host have items the 235 layouts can't
++     * carry */
++    return !mudclient_is_retro(mud) &&
++           strcmp(mud->server, "game.openrsc.com") == 0 &&
++           (mud->port == 43596 || mud->port == 43496);
++#else
++    (void)mud;
++    return 0;
++#endif
++}
++
++/* the names the server has given, by their encoding */
++#define KNOWN_NAMES_MAX 512
++
++static struct {
++    int64_t encoded;
++    char name[USERNAME_LENGTH + 1];
++} known_names[KNOWN_NAMES_MAX];
++
++static int known_names_count;
++static int known_names_next;
++
++void protocol_235_reset(void) {
++    known_names_count = 0;
++    known_names_next = 0;
++}
++
++static void remember_name(const char *name) {
++    if (name[0] == '\0' || strlen(name) > USERNAME_LENGTH) {
++        return;
++    }
++
++    char copy[USERNAME_LENGTH + 1];
++    strcpy(copy, name);
++    int64_t encoded = encode_username(copy);
++
++    for (int i = 0; i < known_names_count; i++) {
++        if (known_names[i].encoded == encoded) {
++            strcpy(known_names[i].name, name);
++            return;
++        }
++    }
++
++    /* when full, the oldest goes */
++    int i = known_names_next;
++    known_names_next = (known_names_next + 1) % KNOWN_NAMES_MAX;
++
++    if (known_names_count < KNOWN_NAMES_MAX) {
++        known_names_count++;
++    }
++
++    known_names[i].encoded = encoded;
++    strcpy(known_names[i].name, name);
++}
++
++void protocol_235_name(int64_t encoded_username, char *name) {
++    for (int i = 0; i < known_names_count; i++) {
++        if (known_names[i].encoded == encoded_username) {
++            strcpy(name, known_names[i].name);
++            return;
++        }
++    }
++
++    char decoded[USERNAME_LENGTH + 1] = {0};
++    decode_username(encoded_username, decoded);
++    strcpy(name, decoded);
++}
++
++static int64_t encode_name(const char *name) {
++    char copy[NAME_BUFFER];
++    strncpy(copy, name, sizeof(copy) - 1);
++    copy[sizeof(copy) - 1] = '\0';
++    return encode_username(copy);
++}
++
++/* reading a packet */
++
++typedef struct {
++    const int8_t *data;
++    int size;
++    int offset;
++    int bad;
++} Reader;
++
++static int rd_byte(Reader *r) {
++    if (r->offset >= r->size) {
++        r->bad = 1;
++        return 0;
++    }
++
++    return r->data[r->offset++] & 0xff;
++}
++
++static int rd_short(Reader *r) {
++    int high = rd_byte(r);
++    return (high << 8) | rd_byte(r);
++}
++
++static int rd_int(Reader *r) {
++    int high = rd_short(r);
++    return (int)(((uint32_t)high << 16) | (uint32_t)rd_short(r));
++}
++
++/* a short, or an int with its top bit set when it won't fit in one */
++static int rd_amount(Reader *r) {
++    if (r->offset >= r->size) {
++        r->bad = 1;
++        return 0;
++    }
++
++    if (r->data[r->offset] & 0x80) {
++        return rd_int(r) & 0x7fffffff;
++    }
++
++    return rd_short(r);
++}
++
++/* text between two zero bytes */
++static void rd_text(Reader *r, char *text, int text_max) {
++    int written = 0;
++
++    if (rd_byte(r) != 0) {
++        r->bad = 1;
++    }
++
++    while (r->offset < r->size) {
++        int c = r->data[r->offset++] & 0xff;
++
++        if (c == 0) {
++            text[written] = '\0';
++            return;
++        }
++
++        if (written < text_max - 1) {
++            text[written++] = c >= 32 && c < 127 ? c : '?';
++        }
++    }
++
++    text[written] = '\0';
++    r->bad = 1;
++}
++
++static void rd_rsc_string(Reader *r, char *text, int text_max) {
++    if (rsc_string_decode(r->data, &r->offset, r->size, text, text_max) < 0) {
++        r->bad = 1;
++    }
++}
++
++static int rd_remaining(Reader *r) {
++    return r->offset < r->size ? r->size - r->offset : 0;
++}
++
++/* writing one */
++
++typedef struct {
++    int8_t *data;
++    int length;
++    int max;
++} OutBuffer;
++
++static void out_byte(OutBuffer *out, int i) {
++    if (out->length < out->max) {
++        out->data[out->length++] = i & 0xff;
++    }
++}
++
++static void out_short(OutBuffer *out, int i) {
++    out_byte(out, i >> 8);
++    out_byte(out, i);
++}
++
++static void out_int(OutBuffer *out, int i) {
++    out_short(out, i >> 16);
++    out_short(out, i);
++}
++
++static void out_long(OutBuffer *out, int64_t i) {
++    out_int(out, (int)(i >> 32));
++    out_int(out, (int)i);
++}
++
++static void out_bytes(OutBuffer *out, const void *src, int length) {
++    for (int i = 0; i < length; i++) {
++        out_byte(out, ((const uint8_t *)src)[i]);
++    }
++}
++
++static void out_copy(OutBuffer *out, Reader *r, int length) {
++    for (int i = 0; i < length; i++) {
++        out_byte(out, rd_byte(r));
++    }
++}
++
++/* 203's amounts: a byte, or an int with its top bit set */
++static void out_stack(OutBuffer *out, int amount) {
++    if (amount >= 0 && amount < 128) {
++        out_byte(out, amount);
++    } else {
++        out_int(out, (int)((uint32_t)amount | 0x80000000u));
++    }
++}
++
++/* 203's packed chat text */
++static void out_chat(OutBuffer *out, const char *text) {
++    char message[CHAT_MESSAGE_MAX_LENGTH + 1];
++    strncpy(message, text, CHAT_MESSAGE_MAX_LENGTH);
++    message[CHAT_MESSAGE_MAX_LENGTH] = '\0';
++
++    int length = chat_message_encode(message);
++    out_byte(out, length);
++    out_bytes(out, chat_message_encoded, length);
++}
++
++static void out_text(OutBuffer *out, const char *text) {
++    out_byte(out, 0);
++    out_bytes(out, text, (int)strlen(text));
++    out_byte(out, 0);
++}
++
++static void out_rsc_string(OutBuffer *out, const char *text) {
++    uint8_t encoded[RSC_STRING_MAX * 3 + 2];
++    int length = rsc_string_encode(text, encoded, sizeof(encoded));
++    out_bytes(out, encoded, length);
++}
++
++/* the item, as the inventory handler takes it, for whether it stacks */
++static int item_stacks(int id_equip) {
++    int id = id_equip & 32767;
++
++    if (id >= game_data.item_count) {
++        id = IRON_MACE_ID;
++    }
++
++    return game_data.items[id].stackable == 0;
++}
++
++/* message types (the server's MessageType) */
++enum {
++    TYPE_GAME = 0,
++    TYPE_PRIVATE_RECEIVE = 1,
++    TYPE_PRIVATE_SEND = 2,
++    TYPE_QUEST = 3,
++    TYPE_CHAT = 4,
++    TYPE_FRIEND_STATUS = 5,
++    TYPE_TRADE = 6,
++    TYPE_INVENTORY = 7,
++    TYPE_GLOBAL_CHAT = 8,
++    TYPE_CLAN_CHAT = 9
++};
++
++static const char *type_colour(int type) {
++    switch (type) {
++    case TYPE_PRIVATE_RECEIVE:
++    case TYPE_PRIVATE_SEND:
++    case TYPE_FRIEND_STATUS:
++        return "@cya@";
++    case TYPE_CHAT:
++    case TYPE_GLOBAL_CHAT:
++    case TYPE_CLAN_CHAT:
++        return "@yel@";
++    default:
++        return "@whi@";
++    }
++}
++
++/* 131: a type, flags for a sender and a colour, and the text; 203 sends
++ * the text alone, and the 235 client puts the sender and colour in as the
++ * server's own formatMessage does */
++static void server_message(mudclient *mud, Reader *r) {
++    int type = rd_byte(r);
++    int info = rd_byte(r);
++
++    char message[TEXT_MAX];
++    rd_text(r, message, sizeof(message));
++
++    char sender[NAME_BUFFER] = {0};
++    char colour[NAME_BUFFER] = {0};
++
++    if (info & 1) {
++        rd_text(r, sender, sizeof(sender));
++        char again[NAME_BUFFER];
++        rd_text(r, again, sizeof(again));
++    }
++
++    if (info & 2) {
++        rd_text(r, colour, sizeof(colour));
++    }
++
++    if (r->bad) {
++        return;
++    }
++
++    const char *c = colour[0] != '\0' ? colour : type_colour(type);
++    char formatted[TEXT_MAX + NAME_BUFFER * 3 + 64];
++
++    if (sender[0] == '\0' && type != TYPE_TRADE) {
++        /* as 203 has it, unless a colour was given */
++        snprintf(formatted, sizeof(formatted), "%s%s",
++                 colour[0] != '\0' ? colour : "", message);
++    } else {
++        switch (type) {
++        case TYPE_PRIVATE_RECEIVE:
++            snprintf(formatted, sizeof(formatted), "%s%s%s tells you: %s", c,
++                     sender, c, message);
++            break;
++        case TYPE_PRIVATE_SEND:
++            snprintf(formatted, sizeof(formatted), "%sYou tell %s%s: %s", c,
++                     sender, c, message);
++            break;
++        case TYPE_TRADE:
++            snprintf(formatted, sizeof(formatted),
++                     "%s%s%s wishes to trade with you.", c, sender, c);
++            break;
++        case TYPE_FRIEND_STATUS:
++        case TYPE_GLOBAL_CHAT:
++        case TYPE_CLAN_CHAT:
++            snprintf(formatted, sizeof(formatted), "%s%s", c, message);
++            break;
++        default:
++            snprintf(formatted, sizeof(formatted), "%s%s: %s%s", c, sender, c,
++                     message);
++            break;
++        }
++    }
++
++    char routed[sizeof(formatted) + 8];
++
++    switch (type) {
++    case TYPE_QUEST:
++        snprintf(routed, sizeof(routed), "@que@%s", formatted);
++        mudclient_show_server_message(mud, routed);
++        break;
++    case TYPE_PRIVATE_RECEIVE:
++    case TYPE_PRIVATE_SEND:
++    case TYPE_FRIEND_STATUS:
++        snprintf(routed, sizeof(routed), "@pri@%s", formatted);
++        mudclient_show_server_message(mud, routed);
++        break;
++    case TYPE_CHAT:
++    case TYPE_GLOBAL_CHAT:
++    case TYPE_CLAN_CHAT:
++        mudclient_show_message(mud, formatted, MESSAGE_TYPE_CHAT);
++        break;
++    default:
++        mudclient_show_server_message(mud, formatted);
++        break;
++    }
++}
++
++static int is_global(const char *name) {
++    return strcasecmp(name, "Global$") == 0;
++}
++
++/* 120: a private message to us */
++static void private_message(mudclient *mud, Reader *r) {
++    char name[NAME_BUFFER];
++    char former_name[NAME_BUFFER];
++    rd_text(r, name, sizeof(name));
++    rd_text(r, former_name, sizeof(former_name));
++    rd_byte(r);          /* the sender's crown */
++    rd_byte(r);          /* unused */
++    rd_short(r);         /* unused */
++    rd_short(r);         /* their world */
++    rd_byte(r);          /* the count of messages sent, in 3 bytes */
++    rd_short(r);
++
++    char message[TEXT_MAX];
++    rd_rsc_string(r, message, sizeof(message));
++
++    if (r->bad) {
++        return;
++    }
++
++    char formatted[TEXT_MAX + NAME_BUFFER + 32];
++
++    if (is_global(name)) {
++        /* global chat: the server has put in the sender, in colour */
++        snprintf(formatted, sizeof(formatted), "@pri@%s", message);
++    } else {
++        remember_name(name);
++        snprintf(formatted, sizeof(formatted), "@pri@%s: tells you %s", name,
++                 message);
++    }
++
++    mudclient_show_server_message(mud, formatted);
++}
++
++/* 87: the echo of a private message we sent, which 203 doesn't have: the
++ * client used to show it as it was sent (ui/social-tab.c), and global chat
++ * ("::g" with ::gp on) had nothing */
++static void private_message_sent(mudclient *mud, Reader *r) {
++    char name[NAME_BUFFER];
++    rd_text(r, name, sizeof(name));
++
++    char message[TEXT_MAX];
++    rd_rsc_string(r, message, sizeof(message));
++
++    if (r->bad) {
++        return;
++    }
++
++    char formatted[TEXT_MAX + NAME_BUFFER + 32];
++    snprintf(formatted, sizeof(formatted), "@pri@You tell %s: %s",
++             is_global(name) ? "[everyone]" : name, message);
++    mudclient_show_server_message(mud, formatted);
++}
++
++/* 149: a friend, by name, and whether they're online; the list itself
++ * comes as one of these for each friend */
++static void friend_update(mudclient *mud, Reader *r, OutBuffer *out) {
++    char name[NAME_BUFFER];
++    char former_name[NAME_BUFFER];
++    rd_text(r, name, sizeof(name));
++    rd_text(r, former_name, sizeof(former_name));
++    int status = rd_byte(r);
++
++    if (r->bad) {
++        return;
++    }
++
++    remember_name(name);
++    int64_t encoded = encode_name(name);
++
++    /* a friend who changed their name keeps their place */
++    if (former_name[0] != '\0') {
++        int64_t former = encode_name(former_name);
++
++        for (int i = 0; i < mud->friend_list_count; i++) {
++            if (mud->friend_list[i] == former) {
++                mud->friend_list[i] = encoded;
++            }
++        }
++    }
++
++    int world = 0;
++
++    if (status & 4) {
++        world = (status & 2) ? FRIEND_ONLINE : FRIEND_OTHER_WORLD;
++    }
++
++    out_byte(out, SERVER_FRIEND_STATUS_CHANGE);
++    out_long(out, encoded);
++    out_byte(out, world);
++}
++
++/* 109: the ignore list, each name and former name twice */
++static void ignore_list(Reader *r, OutBuffer *out) {
++    int count = rd_byte(r);
++
++    out_byte(out, SERVER_IGNORE_LIST);
++    out_byte(out, count);
++
++    for (int i = 0; i < count; i++) {
++        char name[NAME_BUFFER];
++        char skip[NAME_BUFFER];
++        rd_text(r, name, sizeof(name));
++        rd_text(r, skip, sizeof(skip));
++        rd_text(r, skip, sizeof(skip));
++        rd_text(r, skip, sizeof(skip));
++
++        remember_name(name);
++        out_long(out, encode_name(name));
++    }
++}
++
++/* 237: someone on the ignore list changed their name */
++static void ignore_name_change(mudclient *mud, Reader *r) {
++    char name[NAME_BUFFER];
++    char former_name[NAME_BUFFER];
++    char skip[NAME_BUFFER];
++    rd_text(r, name, sizeof(name));
++    rd_text(r, skip, sizeof(skip));
++    rd_text(r, former_name, sizeof(former_name));
++    rd_text(r, skip, sizeof(skip));
++    int update_existing = rd_byte(r);
++
++    if (r->bad) {
++        return;
++    }
++
++    remember_name(name);
++    int64_t encoded = encode_name(name);
++    int64_t former = encode_name(former_name);
++
++    if (update_existing) {
++        for (int i = 0; i < mud->ignore_list_count; i++) {
++            if (mud->ignore_list[i] == former) {
++                mud->ignore_list[i] = encoded;
++            }
++        }
++    } else if (mud->ignore_list_count < SOCIAL_LIST_MAX) {
++        mud->ignore_list[mud->ignore_list_count++] = encoded;
++    }
++}
++
++/* 53: the inventory, its amounts up to 32767 in a short */
++static void inventory(Reader *r, OutBuffer *out) {
++    int count = rd_byte(r);
++
++    out_byte(out, SERVER_INVENTORY_ITEMS);
++    out_byte(out, count);
++
++    for (int i = 0; i < count && !r->bad; i++) {
++        int id_equip = rd_short(r);
++        out_short(out, id_equip);
++
++        if (item_stacks(id_equip)) {
++            out_stack(out, rd_amount(r));
++        }
++    }
++}
++
++/* 90: one inventory slot */
++static void inventory_update(Reader *r, OutBuffer *out) {
++    int slot = rd_byte(r);
++    int id_equip = rd_short(r);
++
++    out_byte(out, SERVER_INVENTORY_ITEM_UPDATE);
++    out_byte(out, slot);
++    out_short(out, id_equip);
++
++    if (item_stacks(id_equip)) {
++        out_stack(out, rd_remaining(r) > 0 ? rd_amount(r) : 1);
++    }
++}
++
++/* 42: the bank */
++static void bank_open(Reader *r, OutBuffer *out) {
++    int count = rd_byte(r);
++    int max = rd_byte(r);
++
++    out_byte(out, SERVER_BANK_OPEN);
++    out_byte(out, count);
++    out_byte(out, max);
++
++    for (int i = 0; i < count && !r->bad; i++) {
++        out_short(out, rd_short(r));
++        out_stack(out, rd_amount(r));
++    }
++}
++
++/* 249: one bank slot */
++static void bank_update(Reader *r, OutBuffer *out) {
++    out_byte(out, SERVER_BANK_UPDATE);
++    out_byte(out, rd_byte(r));
++    out_short(out, rd_short(r));
++    out_stack(out, rd_amount(r));
++}
++
++/* 101: a shop, with each item's usual stock in place of how far its stock
++ * is from that */
++static void shop_open(Reader *r, OutBuffer *out) {
++    int count = rd_byte(r);
++
++    out_byte(out, SERVER_SHOP_OPEN);
++    out_byte(out, count);
++    out_byte(out, rd_byte(r)); /* general store */
++    out_byte(out, rd_byte(r)); /* sell price */
++    out_byte(out, rd_byte(r)); /* buy price */
++    rd_byte(r);                /* how much stock moves the price */
++
++    for (int i = 0; i < count && !r->bad; i++) {
++        int id = rd_short(r);
++        int amount = rd_short(r);
++        int base = rd_short(r);
++
++        int difference = base - amount;
++
++        if (difference < -127) {
++            difference = -127;
++        } else if (difference > 127) {
++            difference = 127;
++        }
++
++        out_short(out, id);
++        out_short(out, amount);
++        out_byte(out, difference);
++    }
++}
++
++/* text between zero bytes, which 203 sends bare */
++static void bare_text(int opcode, Reader *r, OutBuffer *out) {
++    char text[PACKET_BUFFER_LENGTH];
++    rd_text(r, text, sizeof(text));
++
++    out_byte(out, opcode);
++    out_bytes(out, text, (int)strlen(text));
++}
++
++/* 245: the options of a menu */
++static void option_list(Reader *r, OutBuffer *out) {
++    int count = rd_byte(r);
++
++    out_byte(out, SERVER_OPTION_LIST);
++    out_byte(out, count);
++
++    for (int i = 0; i < count && !r->bad; i++) {
++        char text[256];
++        rd_text(r, text, sizeof(text));
++
++        int length = (int)strlen(text);
++        out_byte(out, length);
++        out_bytes(out, text, length);
++    }
++}
++
++/* 20 and 172: the other player as a name rather than its encoding */
++static void transaction_confirm(int opcode, Reader *r, OutBuffer *out) {
++    char name[NAME_BUFFER];
++    rd_text(r, name, sizeof(name));
++    remember_name(name);
++
++    out_byte(out, opcode);
++    out_long(out, encode_name(name));
++    out_copy(out, r, rd_remaining(r));
++}
++
++/* 234: the players' updates. chat is a Huffman string (with the sender's
++ * crown first in public chat), and an appearance names the player rather
++ * than giving its encoding */
++static void player_updates(Reader *r, OutBuffer *out) {
++    int count = rd_short(r);
++
++    out_byte(out, SERVER_REGION_PLAYER_UPDATE);
++    out_short(out, count);
++
++    for (int i = 0; i < count && !r->bad; i++) {
++        int index = rd_short(r);
++        int type = rd_byte(r);
++
++        out_short(out, index);
++        out_byte(out, type);
++
++        switch (type) {
++        case 0: /* bubble: the item */
++            out_copy(out, r, 2);
++            break;
++        case 1:   /* chat */
++        case 6: { /* quest chat */
++            if (type == 1) {
++                rd_byte(r); /* crown */
++            }
++
++            char message[TEXT_MAX];
++            rd_rsc_string(r, message, sizeof(message));
++            out_chat(out, message);
++            break;
++        }
++        case 2: /* damage: amount, hits, max hits */
++            out_copy(out, r, 3);
++            break;
++        case 3: /* projectile at an NPC or a player: sprite, target */
++        case 4:
++            out_copy(out, r, 4);
++            break;
++        case 5: { /* appearance */
++            out_copy(out, r, 2); /* appearance id */
++
++            char name[NAME_BUFFER];
++            char again[NAME_BUFFER];
++            rd_text(r, name, sizeof(name));
++            rd_text(r, again, sizeof(again));
++            remember_name(name);
++            out_long(out, encode_name(name));
++
++            int equipped = rd_byte(r);
++            out_byte(out, equipped);
++            out_copy(out, r, equipped);
++
++            /* hair, top, bottom and skin colours, level, skull */
++            out_copy(out, r, 6);
++            break;
++        }
++        default:
++            /* no telling how long it is, so nothing after can be read */
++            mud_log("protocol 235: unknown player update %d\n", type);
++            r->bad = 1;
++            break;
++        }
++    }
++}
++
++/* 104: the NPCs' updates, chat as a Huffman string */
++static void npc_updates(Reader *r, OutBuffer *out) {
++    int count = rd_short(r);
++
++    out_byte(out, SERVER_REGION_NPC_UPDATE);
++    out_short(out, count);
++
++    for (int i = 0; i < count && !r->bad; i++) {
++        int index = rd_short(r);
++        int type = rd_byte(r);
++
++        out_short(out, index);
++        out_byte(out, type);
++
++        if (type == 1) {
++            out_copy(out, r, 2); /* who they're talking to */
++
++            char message[TEXT_MAX];
++            rd_rsc_string(r, message, sizeof(message));
++            out_chat(out, message);
++        } else if (type == 2) {
++            out_copy(out, r, 3);
++        } else {
++            mud_log("protocol 235: unknown NPC update %d\n", type);
++            r->bad = 1;
++        }
++    }
++}
++
++void mudclient_protocol_235_packet(mudclient *mud, int opcode, int8_t *data,
++                                   int size) {
++    Reader r = {data, size, 1, 0};
++
++    /* at most a little longer than the 235 packet: amounts grow from 2 to 4
++     * bytes, names from text to 8 bytes, chat a little */
++    int max = size * 3 + 64;
++    int8_t *buffer = malloc(max);
++
++    if (buffer == NULL) {
++        return;
++    }
++
++    OutBuffer out = {buffer, 0, max};
++
++    switch (opcode) {
++    case SERVER_MESSAGE:
++        server_message(mud, &r);
++        break;
++    case SERVER_FRIEND_MESSAGE:
++        private_message(mud, &r);
++        break;
++    case SERVER_235_PRIVATE_MESSAGE_SENT:
++        private_message_sent(mud, &r);
++        break;
++    case SERVER_FRIEND_STATUS_CHANGE:
++        friend_update(mud, &r, &out);
++        break;
++    case SERVER_IGNORE_LIST:
++        ignore_list(&r, &out);
++        break;
++    case SERVER_235_IGNORE_NAME_CHANGE:
++        ignore_name_change(mud, &r);
++        break;
++    case SERVER_INVENTORY_ITEMS:
++        inventory(&r, &out);
++        break;
++    case SERVER_INVENTORY_ITEM_UPDATE:
++        inventory_update(&r, &out);
++        break;
++    case SERVER_BANK_OPEN:
++        bank_open(&r, &out);
++        break;
++    case SERVER_BANK_UPDATE:
++        bank_update(&r, &out);
++        break;
++    case SERVER_SHOP_OPEN:
++        shop_open(&r, &out);
++        break;
++    case SERVER_SOUND:
++    case SERVER_SERVER_MESSAGE:
++    case SERVER_SERVER_MESSAGE_ONTOP:
++        bare_text(opcode, &r, &out);
++        break;
++    case SERVER_OPTION_LIST:
++        option_list(&r, &out);
++        break;
++    case SERVER_TRADE_CONFIRM_OPEN:
++    case SERVER_DUEL_CONFIRM_OPEN:
++        transaction_confirm(opcode, &r, &out);
++        break;
++    case SERVER_REGION_PLAYER_UPDATE:
++        player_updates(&r, &out);
++        break;
++    case SERVER_REGION_NPC_UPDATE:
++        npc_updates(&r, &out);
++        break;
++    case SERVER_235_ON_TUTORIAL:
++    case SERVER_235_LOGOUT:
++    case SERVER_235_UNUSED_28_BYTES:
++    case SERVER_235_APPEARANCE_KEEPALIVE:
++    case SERVER_235_OPEN_RECOVERY:
++    case SERVER_235_OPEN_DETAILS:
++        break;
++    default:
++        /* laid out as in 203 */
++        free(buffer);
++        mudclient_handle_packet(mud, opcode, data, size);
++        return;
++    }
++
++    if (r.bad || out.length >= out.max) {
++        /* half a packet would be read as something it isn't */
++        mud_log("protocol 235: packet %d (%d bytes) didn't read right\n",
++                opcode, size);
++    } else if (out.length > 0) {
++        mudclient_handle_packet(mud, out.data[0] & 0xff, out.data,
++                                out.length);
++    }
++
++    free(buffer);
++}
++
++/* client -> server */
++
++static int64_t payload_long(const int8_t *payload, int offset, int length) {
++    if (offset + 8 > length) {
++        return 0;
++    }
++
++    return (int64_t)get_unsigned_long((void *)payload, offset, length);
++}
++
++static int payload_short(const int8_t *payload, int offset, int length) {
++    if (offset + 2 > length) {
++        return 0;
++    }
++
++    return ((payload[offset] & 0xff) << 8) | (payload[offset + 1] & 0xff);
++}
++
++static void out_name(OutBuffer *out, int64_t encoded) {
++    char name[USERNAME_LENGTH + 1];
++    protocol_235_name(encoded, name);
++    out_text(out, name);
++}
++
++/* 203 packed chat text as text */
++static void payload_chat(const int8_t *payload, int offset, int length,
++                         char *text, int text_max) {
++    if (offset >= length) {
++        text[0] = '\0';
++        return;
++    }
++
++    char *decoded = chat_message_decode((int8_t *)payload, offset,
++                                        length - offset);
++    strncpy(text, decoded, text_max - 1);
++    text[text_max - 1] = '\0';
++}
++
++int protocol_235_translate_client_packet(int opcode, const int8_t *payload,
++                                         int length, int8_t *out_data,
++                                         int out_max) {
++    OutBuffer out = {out_data, 0, out_max};
++
++    switch (opcode) {
++    case CLIENT_CHAT: {
++        char text[CHAT_MESSAGE_MAX_LENGTH + 1];
++        payload_chat(payload, 0, length, text, sizeof(text));
++        out_rsc_string(&out, text);
++        break;
++    }
++    case CLIENT_COMMAND: {
++        char text[PACKET_BUFFER_LENGTH];
++        int n = length < (int)sizeof(text) - 1 ? length : (int)sizeof(text) - 1;
++        memcpy(text, payload, n);
++        text[n] = '\0';
++        out_text(&out, text);
++        break;
++    }
++    case CLIENT_FRIEND_ADD:
++    case CLIENT_FRIEND_REMOVE:
++    case CLIENT_IGNORE_ADD:
++    case CLIENT_IGNORE_REMOVE:
++        out_name(&out, payload_long(payload, 0, length));
++        break;
++    case CLIENT_PM: {
++        out_name(&out, payload_long(payload, 0, length));
++
++        char text[CHAT_MESSAGE_MAX_LENGTH + 1];
++        payload_chat(payload, 8, length, text, sizeof(text));
++        out_rsc_string(&out, text);
++        break;
++    }
++    case CLIENT_BANK_WITHDRAW:
++    case CLIENT_BANK_DEPOSIT:
++        /* item, amount (now an int), the magic number */
++        out_short(&out, payload_short(payload, 0, length));
++        out_int(&out, payload_short(payload, 2, length));
++        for (int i = 4; i < length; i++) {
++            out_byte(&out, payload[i]);
++        }
++        break;
++    case CLIENT_SHOP_BUY:
++    case CLIENT_SHOP_SELL:
++        /* item, the stock seen (which the server doesn't use) and how many,
++         * in place of the price */
++        out_short(&out, payload_short(payload, 0, length));
++        out_short(&out, 0);
++        out_short(&out, 1);
++        break;
++    case CLIENT_SLEEP_WORD: {
++        /* the word, and the first time a zero byte, become a delay and the
++         * word */
++        char text[PACKET_BUFFER_LENGTH];
++        int n = 0;
++
++        while (n < length && n < (int)sizeof(text) - 1 && payload[n] != 0) {
++            text[n] = payload[n];
++            n++;
++        }
++
++        text[n] = '\0';
++        out_byte(&out, 0);
++        out_text(&out, text);
++        break;
++    }
++    case CLIENT_GROUNDITEM_TAKE:
++        /* x, y and the item, without the fourth short 203 sends */
++        for (int i = 0; i < 6 && i < length; i++) {
++            out_byte(&out, payload[i]);
++        }
++        break;
++    case CLIENT_KNOWN_PLAYERS:
++    case CLIENT_PACKET_EXCEPTION:
++        /* 235 has no such thing: it sends every appearance */
++        return -1;
++    default:
++        for (int i = 0; i < length; i++) {
++            out_byte(&out, payload[i]);
++        }
++        break;
++    }
++
++    if (out.length >= out.max) {
++        return -1;
++    }
++
++    return out.length;
++}
++
++int protocol_235_packet_valid(int opcode, int length) {
++    switch (opcode) {
++    case 67:  /* heartbeat */
++    case 31:  /* confirm logout */
++    case 102: /* logout */
++    case 176: /* duel first accept */
++    case 197: /* duel decline */
++    case 77:  /* duel second accept */
++    case 166: /* shop close */
++    case 55:  /* trade accept request */
++    case 230: /* trade decline */
++    case 104: /* trade accept */
++    case 212: /* bank close */
++    case 84:  /* skip tutorial */
++    case 196: /* cancel recovery request */
++        return length == 0;
++    case 16:  /* walk to entity */
++    case 187: /* walk */
++        return length >= 4;
++    case 29:  /* combat style */
++    case 116: /* option */
++    case 60:  /* prayer on */
++    case 254: /* prayer off */
++        return length == 1;
++    case 59:  /* admin teleport */
++    case 8:   /* duel settings */
++    case 4:   /* cast on inventory item */
++    case 91:  /* use with inventory item */
++    case 50:  /* cast on NPC */
++    case 135: /* use with NPC */
++    case 229: /* cast on player */
++    case 113: /* use with player */
++    case 136: /* object command 1 */
++    case 79:  /* object command 2 */
++    case 64:  /* privacy settings */
++        return length == 4;
++    case 235: /* appearance */
++        return length == 8;
++    case 132: /* ignore add */
++    case 195: /* friend add */
++    case 167: /* friend remove */
++    case 241: /* ignore remove */
++        return length >= 3 && length <= 22;
++    case 218: /* private message */
++        return length >= 6;
++    case 33: /* duel items */
++    case 46: /* trade items */
++        return length >= 1;
++    case 14:  /* boundary command 1 */
++    case 127: /* boundary command 2 */
++        return length == 5;
++    case 180: /* cast on boundary */
++    case 161: /* use with boundary */
++        return length == 7;
++    case 153: /* NPC talk */
++    case 202: /* NPC command */
++    case 190: /* NPC attack */
++    case 171: /* player attack */
++    case 103: /* player duel */
++    case 142: /* player trade */
++    case 165: /* player follow */
++    case 170: /* unequip */
++    case 169: /* equip */
++    case 90:  /* inventory command */
++    case 246: /* drop */
++    case 137: /* cast on self */
++    case 111: /* game settings */
++        return length == 2;
++    case 249: /* cast on ground item */
++    case 53:  /* use with ground item */
++        return length == 8;
++    case 247: /* take ground item */
++    case 158: /* cast on ground */
++    case 99:  /* cast on object */
++    case 115: /* use with object */
++    case 236: /* shop buy */
++    case 221: /* shop sell */
++        return length == 6;
++    case 216: /* chat */
++    case 38:  /* command */
++        return length >= 2;
++    case 206: /* report */
++        return length >= 5 && length <= 24;
++    case 22: /* bank withdraw */
++    case 23: /* bank deposit */
++        return length == 10;
++    case 45: /* sleep word */
++        return length >= 3;
++    /* account management, which the server also takes from 235 */
++    case 25: /* change password */
++        return length > 0;
++    case 208: /* set recovery */
++        return length >= 15;
++    case 253: /* set details */
++        return length >= 8;
++    default:
++        return 0;
++    }
++}
+diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235.h b/protocol-235.h
+--- a/protocol-235.h	1969-12-31 18:00:00
++++ b/protocol-235.h	2026-12-15 11:54:07
+@@ -0,0 +1,56 @@
++#ifndef _H_PROTOCOL_235
++#define _H_PROTOCOL_235
++
++/*
++ * the later (235) protocol, as RSCPlus speaks it, alongside the 203 one
++ * that the rest of the client is written for.
++ *
++ * the two frame packets alike and number them alike; what differs is how
++ * some of them are laid out: names as text rather than a number, chat as a
++ * Huffman code (protocol-235-cipher.c), and larger amounts. so, as with the
++ * 2001 protocol (retro-packets.c), incoming packets are rewritten into
++ * their 203 form for mudclient_handle_packet, and outgoing ones are built in
++ * their 203 form and rewritten just before they're sent. the few packets
++ * 203 has nothing like (the echo of a private message sent) are handled
++ * here.
++ *
++ * the server checks the length of every packet it gets, and one it takes
++ * as wrong puts its opcode decoding out of step with the client's for good,
++ * so packets that can't be sent right are dropped instead.
++ *
++ * written for rsc-swift from Open-RSC's Payload235Generator,
++ * Payload235Parser, GameStateUpdater and LoginPacketHandler (AGPL).
++ */
++
++#include <stdint.h>
++
++#include "mudclient.h"
++
++#define PROTOCOL_235_VERSION 235
++
++/* whether the world being logged in to is spoken to in 235 */
++int mudclient_wants_protocol_235(mudclient *mud);
++
++/* a 235 packet: opcode decoded, data[0] its place, size counting it */
++void mudclient_protocol_235_packet(mudclient *mud, int opcode, int8_t *data,
++                                   int size);
++
++/* the 203 payload (no opcode) of an outgoing packet as its 235 one, into
++ * out. returns the new length, or -1 if it should be dropped */
++int protocol_235_translate_client_packet(int opcode, const int8_t *payload,
++                                         int length, int8_t *out,
++                                         int out_max);
++
++/* whether the server would take a 235 packet with this opcode and payload
++ * length */
++int protocol_235_packet_valid(int opcode, int length);
++
++/* the name to send for a player known by their encoded name: the one the
++ * server last gave for them (keeping characters the encoding drops, as in
++ * Global$), or else the decoded one */
++void protocol_235_name(int64_t encoded_username, char *name);
++
++/* forgets the names from the last session */
++void protocol_235_reset(void);
++
++#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/relay-transport.c b/relay-transport.c
 --- a/relay-transport.c	1969-12-31 18:00:00
 +++ b/relay-transport.c	2026-10-09 13:06:58
@@ -7246,7 +8974,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/message-tabs.c b/ui/message-tabs.c
 --- a/ui/message-tabs.c	2026-10-04 22:23:17
-+++ b/ui/message-tabs.c	2026-12-13 21:48:28
++++ b/ui/message-tabs.c	2026-12-15 11:57:56
 @@ -39,13 +39,23 @@
      panel_set_focus(mud->panel_message_tabs, mud->control_text_list_all);
  }
@@ -7667,7 +9395,22 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      if (mud->message_tab_selected > 0 && mud->mouse_x >= text_list_width - 18 &&
          mud->mouse_x < text_list_width + 1 && mud->mouse_y >= min_scrollbar_y &&
-@@ -411,23 +556,26 @@
+@@ -405,29 +550,41 @@
+             } else {
+                 mudclient_send_command_string(mud, message + 2);
+             }
++#ifndef REVISION_177
++        } else if (mud->packet_stream->protocol_235) {
++            /* sent as typed, capitals and all; the server shows it back to
++             * us, so it isn't shown here */
++            packet_stream_new_packet(mud->packet_stream, CLIENT_CHAT);
++            mud->packet_stream->native_235 = 1;
++            packet_stream_put_rsc_string(mud->packet_stream, message);
++            packet_stream_send_packet(mud->packet_stream);
++#endif
+         } else {
+             int encoded_length = chat_message_encode(message);
+ 
              mudclient_send_chat_message(mud, chat_message_encoded,
                                          encoded_length);
  
@@ -7706,7 +9449,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          }
  
          panel_update_text(mud->panel_message_tabs, mud->control_text_list_all,
-@@ -500,6 +648,15 @@
+@@ -500,6 +657,15 @@
          message_length = (int)strlen(message);
      }
  
@@ -7722,7 +9465,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      /* handle wrapping */
      int is_compact = mud->surface->width < MUD_VANILLA_WIDTH;
      int max_text_width = (is_compact ? mud->surface->width : MUD_WIDTH) - 15;
-@@ -529,7 +686,13 @@
+@@ -529,7 +695,13 @@
                  message1[position] = '\0';
  
                  int message2_length = message_length - position;
@@ -7736,7 +9479,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
                  if (last_colour[0] != 0) {
                      message2_length += 5;
-@@ -554,7 +717,13 @@
+@@ -554,7 +726,13 @@
                  strncpy(message2 + message2_offset, message + position + 1,
                          message2_length);
  
@@ -8402,8 +10145,14 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                                     FONT_BOLD_16, 1);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/social-tab.c b/ui/social-tab.c
 --- a/ui/social-tab.c	2026-10-04 22:23:17
-+++ b/ui/social-tab.c	2026-11-16 19:42:55
-@@ -129,7 +129,10 @@
++++ b/ui/social-tab.c	2026-12-15 11:57:56
+@@ -1,4 +1,5 @@
+ #include "social-tab.h"
++#include "../protocol-235.h"
+ 
+ static const char *social_tabs[] = {"Friends", "Ignore"};
+ 
+@@ -129,7 +130,10 @@
  }
  
  void mudclient_draw_ui_tab_social(mudclient *mud, int no_menus) {
@@ -8415,7 +10164,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      int ui_y = UI_BUTTON_SIZE + 1;
  
      int height = SOCIAL_HEIGHT;
-@@ -138,13 +141,40 @@
+@@ -138,13 +142,40 @@
  
      if (is_touch) {
          height = 198;
@@ -8459,7 +10208,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                                          ui_x - !is_touch,
                                          ui_y - UI_TABS_LABEL_HEIGHT);
      }
-@@ -155,19 +185,19 @@
+@@ -155,19 +186,19 @@
      mud->ui_tab_max_y = 240;
  
      if (is_touch) {
@@ -8483,7 +10232,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                        social_tabs, 2, mud->ui_tab_social_sub_tab);
  
      panel_clear_list(mud->panel_social_list, mud->control_list_social);
-@@ -188,7 +218,7 @@
+@@ -188,7 +219,7 @@
              char formatted_username[USERNAME_LENGTH + 30] = {0};
  
              sprintf(formatted_username, "%s%s~%d~@whi@Remove", colour, username,
@@ -8492,7 +10241,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
              panel_add_list_entry(mud->panel_social_list,
                                   mud->control_list_social, i,
-@@ -202,7 +232,7 @@
+@@ -202,7 +233,7 @@
              char formatted_username[USERNAME_LENGTH + 30] = {0};
  
              sprintf(formatted_username, "@yel@%s~%04d~@whi@Remove", username,
@@ -8501,7 +10250,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
              panel_add_list_entry(mud->panel_social_list,
                                   mud->control_list_social, i,
-@@ -243,11 +273,11 @@
+@@ -243,11 +274,11 @@
          snprintf(formatted, SURFACE_STRING_MAX, "%s a name to send a message",
                   activate_verb);
  
@@ -8515,7 +10264,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                  sprintf(formatted, "%s to remove %s", activate_verb, username);
              } else if (mud->friend_list_online[friend_index] == FRIEND_ONLINE) {
                  sprintf(formatted, "%s to message %s", activate_verb, username);
-@@ -270,19 +300,19 @@
+@@ -270,19 +301,19 @@
          }
  
          surface_draw_string_centre(mud->surface, formatted,
@@ -8538,7 +10287,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                                      ui_y + height - 3, FONT_BOLD_12,
                                      text_colour, "%s here to add a friend",
                                      activate_verb);
-@@ -293,20 +323,20 @@
+@@ -293,20 +324,20 @@
  
          strcpy(formatted, "Blocking messages from:");
  
@@ -8563,7 +10312,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              mud->mouse_y > ui_y + height - 16 && mud->mouse_y < ui_y + height) {
              text_colour = YELLOW;
          } else {
-@@ -314,7 +344,7 @@
+@@ -314,7 +345,7 @@
          }
  
          surface_draw_stringf_centre(
@@ -8572,7 +10321,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              FONT_BOLD_12, text_colour, "%s here to add a name", activate_verb);
      }
  
-@@ -325,7 +355,7 @@
+@@ -325,7 +356,7 @@
      if (!handle_panel_input_early) {
          int is_within_x = mud->options->off_handle_scroll_drag
                                ? 1
@@ -8581,7 +10330,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
          if (!is_within_x || !(mouse_y >= 0 && mouse_y < height)) {
              return;
-@@ -337,10 +367,10 @@
+@@ -337,10 +368,10 @@
      }
  
      if (mouse_y <= SOCIAL_TAB_HEIGHT && mud->mouse_button_click == 1) {
@@ -8594,6 +10343,34 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                     mud->ui_tab_social_sub_tab == 0) {
              mud->ui_tab_social_sub_tab = 1;
  
+@@ -496,6 +527,27 @@
+                                    FONT_BOLD_14, WHITE);
+ 
+         char *message = mud->input_pm_final;
++
++#ifndef REVISION_177
++        if (message[0] != '\0' && mud->packet_stream->protocol_235) {
++            /* sent as typed, to the name the server gave (so Global$ for
++             * global chat); the server echoes it once it's delivered
++             * (protocol-235.c) */
++            char target[USERNAME_LENGTH + 1];
++            protocol_235_name(mud->private_message_target, target);
++
++            packet_stream_new_packet(mud->packet_stream, CLIENT_PM);
++            mud->packet_stream->native_235 = 1;
++            packet_stream_put_text_235(mud->packet_stream, target);
++            packet_stream_put_rsc_string(mud->packet_stream, message);
++            packet_stream_send_packet(mud->packet_stream);
++
++            memset(mud->input_pm_current, '\0', INPUT_PM_LENGTH + 1);
++            memset(mud->input_pm_final, '\0', INPUT_PM_LENGTH + 1);
++            mud->show_dialog_social_input = 0;
++            break;
++        }
++#endif
+ 
+         if (message[0] != '\0') {
+             int length = chat_message_encode(message);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/stats-tab.c b/ui/stats-tab.c
 --- a/ui/stats-tab.c	2026-10-04 22:23:17
 +++ b/ui/stats-tab.c	2026-11-16 19:42:55
