@@ -1,4 +1,5 @@
 #include "mudclient.h"
+#include "protocol-235.h"
 #include "rsc-bridge.h"
 #include "ui/worldlist.h"
 
@@ -31,7 +32,8 @@ typedef enum {
     EVENT_LOGIN,
     EVENT_LOGIN_SCREEN,
     EVENT_CHOOSE_WORLD,
-    EVENT_RETRO_DATA
+    EVENT_RETRO_DATA,
+    EVENT_WORLD_PROTOCOL
 } EventType;
 
 typedef struct {
@@ -337,6 +339,23 @@ int rsc_world_is_retro(int index) {
     /* the list is only changed on the game thread, between frames; reading
      * a flag is harmless */
     return worldlist_is_retro(index);
+}
+
+int rsc_world_protocol(int index) {
+    return worldlist_protocol(index);
+}
+
+int rsc_world_automatic_protocol(int index) {
+    if (worldlist_is_retro(index)) {
+        return 0;
+    }
+
+    return protocol_235_automatic(worldlist_host(index), worldlist_port(index));
+}
+
+void rsc_set_world_protocol(int index, int protocol) {
+    push_event((Event){
+        .type = EVENT_WORLD_PROTOCOL, .code = index, .char_code = protocol});
 }
 
 void rsc_retro_data_ready(int success) {
@@ -1202,6 +1221,9 @@ void mudclient_poll_events(mudclient *mud) {
                 login_waiting_for_data = 0;
                 finish_login();
             }
+            break;
+        case EVENT_WORLD_PROTOCOL:
+            worldlist_set_protocol(event.code, event.char_code);
             break;
         case EVENT_CHOOSE_WORLD:
             if (mud->panel_login_worldlist != NULL) {

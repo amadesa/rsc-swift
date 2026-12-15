@@ -2271,8 +2271,24 @@ void mudclient_login(mudclient *mud, char *username, char *password,
         /* the later login (protocol-235.c). it asks for no session: the
          * server sends one 640 ms after the connection opens unless the
          * client sends first, and over the relay either could happen, so
-         * wait for it and send after */
+         * wait for it and send after.
+         *
+         * when 235 is only the client's choice (the world doesn't set it),
+         * a failure that 203 might not have falls back to 203 */
+        int can_fall_back = mudclient_protocol_235_setting(mud) == 0;
+
         int session = packet_stream_get_int(mud->packet_stream);
+
+        if (mud->packet_stream->closed) {
+            mud_log("protocol 235: no session\n");
+
+            if (can_fall_back) {
+                goto fall_back_203;
+            }
+
+            goto login_fail;
+        }
+
         mud_log("protocol 235: session %s\n", session != 0 ? "given" : "none");
 
         uint32_t keys[4];
@@ -2292,6 +2308,10 @@ void mudclient_login(mudclient *mud, char *username, char *password,
                                           formatted_password, keys);
 
         if (packet_stream_flush_packet(mud->packet_stream) < 0) {
+            if (can_fall_back) {
+                goto fall_back_203;
+            }
+
             goto login_fail;
         }
 
@@ -2309,9 +2329,26 @@ void mudclient_login(mudclient *mud, char *username, char *password,
          * code for reconnecting */
         if (response >= 0 && (response & 0x40) != 0) {
             response = 0;
+            goto login_response;
+        }
+
+        /* no answer, "the client has been updated" or a code the server
+         * wouldn't send a client it understood */
+        if (can_fall_back && (response < 0 || response == 5 || response > 25)) {
+            goto fall_back_203;
         }
 
         goto login_response;
+
+    fall_back_203:
+        mud_log("protocol 235: logging in failed (%d), so using 203 for this "
+                "world until the app restarts\n",
+                response);
+
+        protocol_235_fall_back(mud->server, mud->port);
+        packet_stream_close(mud->packet_stream);
+        mudclient_login(mud, username, password, reconnecting);
+        return;
     }
 #endif
 

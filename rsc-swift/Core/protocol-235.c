@@ -1,5 +1,6 @@
 #include "protocol-235.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -10,6 +11,7 @@
 #include "protocol-235-cipher.h"
 #include "server-opcodes.h"
 #include "ui/social-tab.h"
+#include "ui/worldlist.h"
 #include "utility.h"
 
 /* server -> client packets that 203 doesn't have */
@@ -28,18 +30,89 @@
 #define NAME_BUFFER 32
 #define TEXT_MAX (RSC_STRING_MAX + 1)
 
-int mudclient_wants_protocol_235(mudclient *mud) {
-#if defined(DEBUG) && defined(IOS)
-    /* stage 1: only RSC Preservation, and only in development builds. the
-     * other worlds on the same host have items the 235 layouts can't
-     * carry */
-    return !mudclient_is_retro(mud) &&
-           strcmp(mud->server, "game.openrsc.com") == 0 &&
-           (mud->port == 43596 || mud->port == 43496);
+int protocol_235_by_default(const char *host, int port) {
+#ifdef DEBUG
+    /* for testing the fallback: RSC_TEST_235_DEFAULT=host:port is treated
+     * as RSC Preservation */
+    const char *test = getenv("RSC_TEST_235_DEFAULT");
+
+    if (test != NULL) {
+        char test_host[64] = {0};
+        int test_port = 0;
+
+        if (sscanf(test, "%63[^:]:%d", test_host, &test_port) == 2 &&
+            strcmp(host, test_host) == 0 && port == test_port) {
+            return 1;
+        }
+    }
+#endif
+
+#ifdef PROTOCOL_235_BY_DEFAULT
+    /* RSC Preservation. the other worlds on the same host have items the
+     * 235 layouts can't carry, and other servers may not speak it */
+    return strcmp(host, "game.openrsc.com") == 0 &&
+           (port == 43596 || port == 43496);
 #else
-    (void)mud;
+    (void)host;
+    (void)port;
     return 0;
 #endif
+}
+
+/* worlds where 235 was the client's choice but logging in with it failed,
+ * so 203 is used until the app is restarted */
+#define FELL_BACK_MAX 16
+
+static struct {
+    char host[64];
+    int port;
+} fell_back[FELL_BACK_MAX];
+
+static int fell_back_count;
+
+static int has_fallen_back(const char *host, int port) {
+    for (int i = 0; i < fell_back_count; i++) {
+        if (fell_back[i].port == port && strcmp(fell_back[i].host, host) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+void protocol_235_fall_back(const char *host, int port) {
+    if (has_fallen_back(host, port) || fell_back_count >= FELL_BACK_MAX) {
+        return;
+    }
+
+    snprintf(fell_back[fell_back_count].host, sizeof(fell_back[0].host), "%s",
+             host);
+    fell_back[fell_back_count].port = port;
+    fell_back_count++;
+}
+
+int protocol_235_automatic(const char *host, int port) {
+    return protocol_235_by_default(host, port) && !has_fallen_back(host, port)
+               ? 235
+               : 203;
+}
+
+int mudclient_protocol_235_setting(mudclient *mud) {
+    return worldlist_protocol_at(mud->server, mud->port);
+}
+
+int mudclient_wants_protocol_235(mudclient *mud) {
+    if (mudclient_is_retro(mud)) {
+        return 0;
+    }
+
+    int setting = mudclient_protocol_235_setting(mud);
+
+    if (setting != 0) {
+        return setting == 235;
+    }
+
+    return protocol_235_automatic(mud->server, mud->port) == 235;
 }
 
 /* the names the server has given, by their encoding */

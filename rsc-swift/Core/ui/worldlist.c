@@ -20,6 +20,9 @@ struct server_type {
     char register_url[256];
     /* runs the May 2001 game (2001Scape) rather than the later one */
     int retro;
+    /* the protocol chosen for the later game: 203, 235, or 0 for the
+     * client's choice (protocol-235.c) */
+    int protocol;
 };
 
 static struct server_type list[WORLDLIST_MAX] = {0};
@@ -149,11 +152,21 @@ static void worldlist_write(void) {
         }
 
         /* the register url is an optional sixth field, "-" when unset, and
-         * the game an optional seventh, "2001" for the May 2001 game */
+         * the game an optional seventh: "2001" for the May 2001 game, or for
+         * the later one the protocol if one was chosen ("203" or "235",
+         * which builds before it take as the later game) */
+        char game[8] = "";
+
+        if (list[i].retro) {
+            strcpy(game, " 2001");
+        } else if (list[i].protocol != 0) {
+            snprintf(game, sizeof(game), " %d", list[i].protocol);
+        }
+
         fprintf(file, "%s %s %d %s %s %s%s\n", name, list[i].host,
                 list[i].port, list[i].rsa_exponent, list[i].rsa_modulus,
                 list[i].register_url[0] != '\0' ? list[i].register_url : "-",
-                list[i].retro ? " 2001" : "");
+                game);
     }
 
     fclose(file);
@@ -210,6 +223,10 @@ static void worldlist_read_file(void) {
         }
 
         world->retro = res >= 7 && strcmp(game, "2001") == 0;
+
+        if (res >= 7 && (strcmp(game, "203") == 0 || strcmp(game, "235") == 0)) {
+            world->protocol = atoi(game);
+        }
 
         /* saved before worlds had a game */
         if (defaults_version < 3 &&
@@ -325,13 +342,13 @@ void worldlist_new(mudclient *mud) {
     mud->control_worldlist_add = panel_add_button(
         mud->panel_login_worldlist, add_x, button_y, 76, 20);
 
-    /* removes the selected world after a native confirmation */
+    /* opens the native sheet to choose the protocol or remove the world */
     int remove_x = add_x - 72;
 
     panel_add_button_background(mud->panel_login_worldlist, remove_x,
                                 button_y, 64, 20);
     panel_add_text_centre(mud->panel_login_worldlist, remove_x, button_y,
-                          "Remove", FONT_BOLD_12, 0);
+                          "Edit", FONT_BOLD_12, 0);
 
     mud->control_worldlist_remove = panel_add_button(
         mud->panel_login_worldlist, remove_x, button_y, 64, 20);
@@ -470,6 +487,38 @@ int worldlist_last_world_is_retro(mudclient *mud) {
 
 int worldlist_is_retro(int index) {
     return index >= 0 && index < worldlist_count() && list[index].retro;
+}
+
+int worldlist_protocol(int index) {
+    return index >= 0 && index < worldlist_count() ? list[index].protocol : 0;
+}
+
+void worldlist_set_protocol(int index, int protocol) {
+    if (index < 0 || index >= worldlist_count() || list[index].retro) {
+        return;
+    }
+
+    list[index].protocol = protocol == 203 || protocol == 235 ? protocol : 0;
+    worldlist_write();
+}
+
+int worldlist_protocol_at(const char *host, int port) {
+    for (int i = 0; list[i].name[0] != '\0'; i++) {
+        if (!list[i].retro && list[i].port == port &&
+            strcmp(list[i].host, host) == 0) {
+            return list[i].protocol;
+        }
+    }
+
+    return 0;
+}
+
+const char *worldlist_host(int index) {
+    return index >= 0 && index < worldlist_count() ? list[index].host : "";
+}
+
+int worldlist_port(int index) {
+    return index >= 0 && index < worldlist_count() ? list[index].port : 0;
 }
 
 void worldlist_remove(mudclient *mud, int index) {
@@ -631,11 +680,11 @@ void worldlist_handle_mouse(mudclient *mud) {
         mudclient_ios_request_world();
     } else if (panel_is_clicked(mud->panel_login_worldlist,
                                mud->control_worldlist_remove)) {
+        /* the app's sheet sets the world's protocol or removes it (but
+         * not the last one) */
         int index = mud->options->last_world;
 
-        if (worldlist_count() <= 1) {
-            /* nothing to fall back to */
-        } else if (index >= 0 && index < worldlist_count()) {
+        if (index >= 0 && index < worldlist_count()) {
             mudclient_ios_request_remove_world(index, list[index].name);
         }
 #endif

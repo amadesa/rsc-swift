@@ -531,9 +531,10 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient-ios.c b/mudclient-ios.c
 --- a/mudclient-ios.c	1969-12-31 18:00:00
-+++ b/mudclient-ios.c	2026-11-18 13:03:25
-@@ -0,0 +1,1262 @@
++++ b/mudclient-ios.c	2026-12-15 12:29:39
+@@ -0,0 +1,1284 @@
 +#include "mudclient.h"
++#include "protocol-235.h"
 +#include "rsc-bridge.h"
 +#include "ui/worldlist.h"
 +
@@ -566,7 +567,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    EVENT_LOGIN,
 +    EVENT_LOGIN_SCREEN,
 +    EVENT_CHOOSE_WORLD,
-+    EVENT_RETRO_DATA
++    EVENT_RETRO_DATA,
++    EVENT_WORLD_PROTOCOL
 +} EventType;
 +
 +typedef struct {
@@ -872,6 +874,23 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    /* the list is only changed on the game thread, between frames; reading
 +     * a flag is harmless */
 +    return worldlist_is_retro(index);
++}
++
++int rsc_world_protocol(int index) {
++    return worldlist_protocol(index);
++}
++
++int rsc_world_automatic_protocol(int index) {
++    if (worldlist_is_retro(index)) {
++        return 0;
++    }
++
++    return protocol_235_automatic(worldlist_host(index), worldlist_port(index));
++}
++
++void rsc_set_world_protocol(int index, int protocol) {
++    push_event((Event){
++        .type = EVENT_WORLD_PROTOCOL, .code = index, .char_code = protocol});
 +}
 +
 +void rsc_retro_data_ready(int success) {
@@ -1738,6 +1757,9 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +                finish_login();
 +            }
 +            break;
++        case EVENT_WORLD_PROTOCOL:
++            worldlist_set_protocol(event.code, event.char_code);
++            break;
 +        case EVENT_CHOOSE_WORLD:
 +            if (mud->panel_login_worldlist != NULL) {
 +                worldlist_choose(mud, event.code);
@@ -1797,7 +1819,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient.c b/mudclient.c
 --- a/mudclient.c	2026-10-04 22:23:17
-+++ b/mudclient.c	2026-12-15 11:57:26
++++ b/mudclient.c	2026-12-15 12:29:21
 @@ -1,5 +1,10 @@
  #include "mudclient.h"
 +#include "protocol-235.h"
@@ -2252,7 +2274,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      char formatted_username[USERNAME_LENGTH + 1] = {0};
      format_auth_string(username, USERNAME_LENGTH, formatted_username);
  
-@@ -2083,6 +2242,79 @@
+@@ -2083,6 +2242,116 @@
          goto login_fail;
      }
  
@@ -2285,8 +2307,24 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +        /* the later login (protocol-235.c). it asks for no session: the
 +         * server sends one 640 ms after the connection opens unless the
 +         * client sends first, and over the relay either could happen, so
-+         * wait for it and send after */
++         * wait for it and send after.
++         *
++         * when 235 is only the client's choice (the world doesn't set it),
++         * a failure that 203 might not have falls back to 203 */
++        int can_fall_back = mudclient_protocol_235_setting(mud) == 0;
++
 +        int session = packet_stream_get_int(mud->packet_stream);
++
++        if (mud->packet_stream->closed) {
++            mud_log("protocol 235: no session\n");
++
++            if (can_fall_back) {
++                goto fall_back_203;
++            }
++
++            goto login_fail;
++        }
++
 +        mud_log("protocol 235: session %s\n", session != 0 ? "given" : "none");
 +
 +        uint32_t keys[4];
@@ -2306,6 +2344,10 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +                                          formatted_password, keys);
 +
 +        if (packet_stream_flush_packet(mud->packet_stream) < 0) {
++            if (can_fall_back) {
++                goto fall_back_203;
++            }
++
 +            goto login_fail;
 +        }
 +
@@ -2323,16 +2365,33 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +         * code for reconnecting */
 +        if (response >= 0 && (response & 0x40) != 0) {
 +            response = 0;
++            goto login_response;
++        }
++
++        /* no answer, "the client has been updated" or a code the server
++         * wouldn't send a client it understood */
++        if (can_fall_back && (response < 0 || response == 5 || response > 25)) {
++            goto fall_back_203;
 +        }
 +
 +        goto login_response;
++
++    fall_back_203:
++        mud_log("protocol 235: logging in failed (%d), so using 203 for this "
++                "world until the app restarts\n",
++                response);
++
++        protocol_235_fall_back(mud->server, mud->port);
++        packet_stream_close(mud->packet_stream);
++        mudclient_login(mud, username, password, reconnecting);
++        return;
 +    }
 +#endif
 +
  #ifdef REVISION_177
      int session_id = packet_stream_get_int(mud->packet_stream);
      mud->session_id = session_id;
-@@ -2134,7 +2366,7 @@
+@@ -2134,7 +2403,7 @@
  
      packet_stream_get_byte(mud->packet_stream);
  
@@ -2341,7 +2400,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
  #ifdef _3DS
      mud_log("Verb: Session id: %lld\n", session_id); /* ? */
-@@ -2160,9 +2392,10 @@
+@@ -2160,9 +2429,10 @@
          goto login_fail;
      }
  
@@ -2353,7 +2412,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      mud_log("Login response: %d\n", response);
  
      if (response == 0 || response == 1 || response == 25) {
-@@ -2175,12 +2408,33 @@
+@@ -2175,12 +2445,33 @@
          strcpy(mud->options->password,
                 mud->options->remember_password ? password : "");
  
@@ -2387,7 +2446,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          return;
      }
  
-@@ -2310,6 +2564,18 @@
+@@ -2310,6 +2601,18 @@
          mud->login_screen = LOGIN_STAGE_EXISTING;
      }
  
@@ -2406,7 +2465,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      mudclient_show_login_screen_status(
          mud, "Sorry! Unable to connect.",
          "Check internet settings or try another world");
-@@ -2558,6 +2824,9 @@
+@@ -2558,6 +2861,9 @@
  #endif
  
  void mudclient_start_game(mudclient *mud) {
@@ -2416,7 +2475,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      mudclient_load_game_config(mud);
  
      if (mud->error_loading_data) {
-@@ -2628,6 +2897,10 @@
+@@ -2628,6 +2934,10 @@
  
  #ifdef RENDER_3DS_GL
      scene_set_bounds(mud->scene, mud->game_width, mud->game_height);
@@ -2427,7 +2486,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
      scene_set_bounds(mud->scene, mud->game_width, mud->game_height - 12);
  #endif
-@@ -3088,6 +3361,12 @@
+@@ -3088,6 +3398,12 @@
  }
  
  void mudclient_lost_connection(mudclient *mud) {
@@ -2440,7 +2499,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifndef REVISION_177
      mud->system_update = 0;
  #endif
-@@ -3218,10 +3497,10 @@
+@@ -3218,10 +3534,10 @@
  
      int is_touch = mudclient_is_touch(mud);
  
@@ -2454,7 +2513,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      if (mud->mouse_scroll_delta != 0 &&
          (mud->show_ui_tab == 0 || mud->show_ui_tab == MAP_TAB) &&
-@@ -3586,6 +3865,10 @@
+@@ -3586,6 +3902,10 @@
  
      if (mud->logged_in == 0) {
          mud->mouse_action_timeout = 0;
@@ -2465,7 +2524,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          mudclient_handle_login_screen_input(mud);
      } else if (mud->logged_in == 1) {
          mud->mouse_action_timeout++;
-@@ -4200,6 +4483,8 @@
+@@ -4200,6 +4520,8 @@
  }
  
  void mudclient_draw_ui(mudclient *mud) {
@@ -2474,7 +2533,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      mudclient_draw_ui_tabs(mud);
  
      int no_menus = !mud->show_option_menu && !mud->show_right_click_menu;
-@@ -4279,7 +4564,7 @@
+@@ -4279,7 +4601,7 @@
  
          mudclient_set_active_ui_tab(mud, no_menus);
  
@@ -2483,7 +2542,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              mudclient_draw_combat_style(mud);
          }
  
-@@ -4829,9 +5114,11 @@
+@@ -4829,9 +5151,11 @@
          sprintf(fps, "Fps: %d", mud->fps);
  
          surface_draw_string(mud->surface, fps,
@@ -2497,7 +2556,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
  
  #ifndef REVISION_177
-@@ -4857,14 +5144,15 @@
+@@ -4857,14 +5181,15 @@
          mud->is_in_wilderness = wilderness_depth > 0;
  
          if (mud->is_in_wilderness) {
@@ -2517,7 +2576,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
              int wilderness_level = 1 + (wilderness_depth / 6);
  
-@@ -4872,8 +5160,7 @@
+@@ -4872,8 +5197,7 @@
              sprintf(formatted_level, "Level: %d", wilderness_level);
  
              surface_draw_string_centre(mud->surface, formatted_level, x + 12,
@@ -2527,7 +2586,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
              if (mud->show_wilderness_warning == 0) {
                  mud->show_wilderness_warning = 2;
-@@ -4890,10 +5177,21 @@
+@@ -4890,10 +5214,21 @@
      mudclient_draw_chat_message_tabs_panel(mud);
      mudclient_draw_ui(mud);
  
@@ -2551,7 +2610,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          mud->surface->draw_string_shadow = 1;
          mudclient_draw_status_bars(mud);
      }
-@@ -5012,7 +5310,7 @@
+@@ -5012,7 +5347,7 @@
      int new_width = MUD_WIDTH;
      int new_height = MUD_HEIGHT;
  
@@ -2560,7 +2619,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef RENDER_GL
      SDL_Window *window = mud->gl_window;
  #else
-@@ -5028,6 +5326,10 @@
+@@ -5028,6 +5363,10 @@
      SDL_GetWindowSize(window, &new_width, &new_height);
  #endif
  
@@ -2571,7 +2630,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef ANDROID
      mudclient_full_width = new_width;
      mudclient_full_height = new_height;
-@@ -5071,8 +5373,21 @@
+@@ -5071,8 +5410,21 @@
  #endif
  
          // TODO change 12 to bar height - 1
@@ -2594,7 +2653,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef RENDER_GL
          mudclient_update_fov(mud);
  #endif
-@@ -5082,10 +5397,19 @@
+@@ -5082,10 +5434,19 @@
  }
  
  
@@ -2615,7 +2674,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      return 1; // TODO maybe still make this toggleable
  #elif defined(EMSCRIPTEN)
      return browser_is_touch();
-@@ -5109,6 +5433,8 @@
+@@ -5109,6 +5470,8 @@
      (void)is_centred;
  #ifdef ANDROID
      SDL_StartTextInput();
@@ -2624,7 +2683,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #elif defined(EMSCRIPTEN)
      int is_scaled = mudclient_is_ui_scaled(mud);
  
-@@ -5231,6 +5557,12 @@
+@@ -5231,6 +5594,12 @@
          if (!aptMainLoop()) {
              return;
          }
@@ -2637,7 +2696,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
          mudclient_draw(mud);
  #endif
-@@ -5407,6 +5739,8 @@
+@@ -5407,6 +5776,8 @@
  #elif defined(_3DS)
      mud->_3ds_sound_position = 0;
      mud->_3ds_sound_length = length * 2;
@@ -2646,7 +2705,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #elif defined(SDL_VERSION_ATLEAST)
  #if SDL_VERSION_ATLEAST(2, 0, 4)
      SDL_PauseAudio(0);
-@@ -5610,6 +5944,9 @@
+@@ -5610,6 +5981,9 @@
      char **argv;
  
      argv = (char**)CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -4017,10 +4076,11 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235.c b/protocol-235.c
 --- a/protocol-235.c	1969-12-31 18:00:00
-+++ b/protocol-235.c	2026-12-15 12:12:41
-@@ -0,0 +1,1065 @@
++++ b/protocol-235.c	2026-12-15 12:33:17
+@@ -0,0 +1,1138 @@
 +#include "protocol-235.h"
 +
++#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
 +#include <strings.h>
@@ -4031,6 +4091,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#include "protocol-235-cipher.h"
 +#include "server-opcodes.h"
 +#include "ui/social-tab.h"
++#include "ui/worldlist.h"
 +#include "utility.h"
 +
 +/* server -> client packets that 203 doesn't have */
@@ -4049,18 +4110,89 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#define NAME_BUFFER 32
 +#define TEXT_MAX (RSC_STRING_MAX + 1)
 +
-+int mudclient_wants_protocol_235(mudclient *mud) {
-+#if defined(DEBUG) && defined(IOS)
-+    /* stage 1: only RSC Preservation, and only in development builds. the
-+     * other worlds on the same host have items the 235 layouts can't
-+     * carry */
-+    return !mudclient_is_retro(mud) &&
-+           strcmp(mud->server, "game.openrsc.com") == 0 &&
-+           (mud->port == 43596 || mud->port == 43496);
++int protocol_235_by_default(const char *host, int port) {
++#ifdef DEBUG
++    /* for testing the fallback: RSC_TEST_235_DEFAULT=host:port is treated
++     * as RSC Preservation */
++    const char *test = getenv("RSC_TEST_235_DEFAULT");
++
++    if (test != NULL) {
++        char test_host[64] = {0};
++        int test_port = 0;
++
++        if (sscanf(test, "%63[^:]:%d", test_host, &test_port) == 2 &&
++            strcmp(host, test_host) == 0 && port == test_port) {
++            return 1;
++        }
++    }
++#endif
++
++#ifdef PROTOCOL_235_BY_DEFAULT
++    /* RSC Preservation. the other worlds on the same host have items the
++     * 235 layouts can't carry, and other servers may not speak it */
++    return strcmp(host, "game.openrsc.com") == 0 &&
++           (port == 43596 || port == 43496);
 +#else
-+    (void)mud;
++    (void)host;
++    (void)port;
 +    return 0;
 +#endif
++}
++
++/* worlds where 235 was the client's choice but logging in with it failed,
++ * so 203 is used until the app is restarted */
++#define FELL_BACK_MAX 16
++
++static struct {
++    char host[64];
++    int port;
++} fell_back[FELL_BACK_MAX];
++
++static int fell_back_count;
++
++static int has_fallen_back(const char *host, int port) {
++    for (int i = 0; i < fell_back_count; i++) {
++        if (fell_back[i].port == port && strcmp(fell_back[i].host, host) == 0) {
++            return 1;
++        }
++    }
++
++    return 0;
++}
++
++void protocol_235_fall_back(const char *host, int port) {
++    if (has_fallen_back(host, port) || fell_back_count >= FELL_BACK_MAX) {
++        return;
++    }
++
++    snprintf(fell_back[fell_back_count].host, sizeof(fell_back[0].host), "%s",
++             host);
++    fell_back[fell_back_count].port = port;
++    fell_back_count++;
++}
++
++int protocol_235_automatic(const char *host, int port) {
++    return protocol_235_by_default(host, port) && !has_fallen_back(host, port)
++               ? 235
++               : 203;
++}
++
++int mudclient_protocol_235_setting(mudclient *mud) {
++    return worldlist_protocol_at(mud->server, mud->port);
++}
++
++int mudclient_wants_protocol_235(mudclient *mud) {
++    if (mudclient_is_retro(mud)) {
++        return 0;
++    }
++
++    int setting = mudclient_protocol_235_setting(mud);
++
++    if (setting != 0) {
++        return setting == 235;
++    }
++
++    return protocol_235_automatic(mud->server, mud->port) == 235;
 +}
 +
 +/* the names the server has given, by their encoding */
@@ -5086,8 +5218,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +}
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235.h b/protocol-235.h
 --- a/protocol-235.h	1969-12-31 18:00:00
-+++ b/protocol-235.h	2026-12-15 11:54:07
-@@ -0,0 +1,56 @@
++++ b/protocol-235.h	2026-12-15 12:28:59
+@@ -0,0 +1,74 @@
 +#ifndef _H_PROTOCOL_235
 +#define _H_PROTOCOL_235
 +
@@ -5118,8 +5250,26 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#define PROTOCOL_235_VERSION 235
 +
-+/* whether the world being logged in to is spoken to in 235 */
++/* RSC Preservation is spoken to in 235 unless its world says otherwise;
++ * for now only in development builds */
++#ifdef DEBUG
++#define PROTOCOL_235_BY_DEFAULT 1
++#endif
++
++/* whether the world being logged in to is spoken to in 235: its world's
++ * setting (worlds.cfg), or else the client's choice */
 +int mudclient_wants_protocol_235(mudclient *mud);
++
++/* the world's setting: 203, 235, or 0 for the client's choice */
++int mudclient_protocol_235_setting(mudclient *mud);
++
++/* the client's choice for a world: 235 or 203 */
++int protocol_235_automatic(const char *host, int port);
++int protocol_235_by_default(const char *host, int port);
++
++/* logging in to this world with 235, as the client's choice, failed in a
++ * way 203 might not: use 203 there until the app restarts */
++void protocol_235_fall_back(const char *host, int port);
 +
 +/* a 235 packet: opcode decoded, data[0] its place, size counting it */
 +void mudclient_protocol_235_packet(mudclient *mud, int opcode, int8_t *data,
@@ -7290,8 +7440,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/rsc-bridge.h b/rsc-bridge.h
 --- a/rsc-bridge.h	1969-12-31 18:00:00
-+++ b/rsc-bridge.h	2026-11-16 13:36:53
-@@ -0,0 +1,347 @@
++++ b/rsc-bridge.h	2026-12-15 12:29:36
+@@ -0,0 +1,357 @@
 +#ifndef _H_RSC_BRIDGE
 +#define _H_RSC_BRIDGE
 +
@@ -7340,8 +7490,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +/* called on the game thread when "Add world" is tapped */
 +typedef void (*RscRequestWorldCallback)(void *context);
 +
-+/* called on the game thread when "Remove" is tapped on the world list. call
-+ * rsc_remove_world(index) to confirm */
++/* called on the game thread when "Edit" is tapped on the world list, for
++ * the app to offer rsc_set_world_protocol and rsc_remove_world */
 +typedef void (*RscRequestRemoveWorldCallback)(void *context, int index,
 +                                              const char *name);
 +
@@ -7574,6 +7724,16 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +/* whether the world in this row runs the May 2001 game (2001Scape) */
 +int rsc_world_is_retro(int index);
++
++/* the protocol chosen for the world in this row: 203, 235, or 0 for the
++ * client's choice, which rsc_world_automatic_protocol gives (235 for RSC
++ * Preservation unless logging in with it failed) */
++int rsc_world_protocol(int index);
++int rsc_world_automatic_protocol(int index);
++
++/* choose the world's protocol (203, 235 or 0), kept in worlds.cfg and used
++ * from the next login */
++void rsc_set_world_protocol(int index, int protocol);
 +
 +/* the 2001 game's data is in data_dir (success 1), or couldn't be fetched
 + * (0), after on_request_retro_data */
@@ -11893,14 +12053,14 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                                   int x, int y);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/worldlist.c b/ui/worldlist.c
 --- a/ui/worldlist.c	2026-10-04 22:23:17
-+++ b/ui/worldlist.c	2026-11-16 12:22:21
++++ b/ui/worldlist.c	2026-12-15 12:28:46
 @@ -1,4 +1,5 @@
  #include "worldlist.h"
 +#include <assert.h>
  #include <stdio.h>
  
  #ifdef EMSCRIPTEN
-@@ -7,74 +8,266 @@
+@@ -7,74 +8,283 @@
  #define USE_WEBSOCKS 0
  #endif
  
@@ -11916,6 +12076,9 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    char register_url[256];
 +    /* runs the May 2001 game (2001Scape) rather than the later one */
 +    int retro;
++    /* the protocol chosen for the later game: 203, 235, or 0 for the
++     * client's choice (protocol-235.c) */
++    int protocol;
  };
  
 -static struct server_type list[256] = {0};
@@ -12058,11 +12221,21 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +        }
 +
 +        /* the register url is an optional sixth field, "-" when unset, and
-+         * the game an optional seventh, "2001" for the May 2001 game */
++         * the game an optional seventh: "2001" for the May 2001 game, or for
++         * the later one the protocol if one was chosen ("203" or "235",
++         * which builds before it take as the later game) */
++        char game[8] = "";
++
++        if (list[i].retro) {
++            strcpy(game, " 2001");
++        } else if (list[i].protocol != 0) {
++            snprintf(game, sizeof(game), " %d", list[i].protocol);
++        }
++
 +        fprintf(file, "%s %s %d %s %s %s%s\n", name, list[i].host,
 +                list[i].port, list[i].rsa_exponent, list[i].rsa_modulus,
 +                list[i].register_url[0] != '\0' ? list[i].register_url : "-",
-+                list[i].retro ? " 2001" : "");
++                game);
 +    }
 +
 +    fclose(file);
@@ -12135,6 +12308,10 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +        world->retro = res >= 7 && strcmp(game, "2001") == 0;
 +
++        if (res >= 7 && (strcmp(game, "203") == 0 || strcmp(game, "235") == 0)) {
++            world->protocol = atoi(game);
++        }
++
 +        /* saved before worlds had a game */
 +        if (defaults_version < 3 &&
 +            worldlist_is_known_retro(world->host, world->port)) {
@@ -12195,7 +12372,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  void worldlist_new(mudclient *mud) {
      int is_compact = mud->surface->width < MUD_VANILLA_WIDTH ||
                       mud->surface->height < MUD_VANILLA_HEIGHT;
-@@ -86,7 +279,7 @@
+@@ -86,7 +296,7 @@
  
      mud->panel_login_worldlist = malloc(sizeof(Panel));
      assert(mud->panel_login_worldlist != NULL);
@@ -12204,7 +12381,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      panel_add_text_centre(
          mud->panel_login_worldlist, x, y, "Select a world:", FONT_BOLD_12, 1);
-@@ -97,6 +290,21 @@
+@@ -97,6 +307,21 @@
      int button_y =
          is_compact ? MUD_MIN_HEIGHT - 24 : MUD_VANILLA_HEIGHT - 32;
  
@@ -12226,7 +12403,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      panel_add_button_background(mud->panel_login_worldlist,
          button_x, button_y, 60, 20);
      panel_add_text_centre(mud->panel_login_worldlist, button_x, button_y,
-@@ -105,23 +313,55 @@
+@@ -105,23 +330,55 @@
      mud->control_worldlist_button = panel_add_button(
          mud->panel_login_worldlist, button_x, button_y, 60, 20);
  
@@ -12242,13 +12419,13 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    mud->control_worldlist_add = panel_add_button(
 +        mud->panel_login_worldlist, add_x, button_y, 76, 20);
 +
-+    /* removes the selected world after a native confirmation */
++    /* opens the native sheet to choose the protocol or remove the world */
 +    int remove_x = add_x - 72;
 +
 +    panel_add_button_background(mud->panel_login_worldlist, remove_x,
 +                                button_y, 64, 20);
 +    panel_add_text_centre(mud->panel_login_worldlist, remove_x, button_y,
-+                          "Remove", FONT_BOLD_12, 0);
++                          "Edit", FONT_BOLD_12, 0);
 +
 +    mud->control_worldlist_remove = panel_add_button(
 +        mud->panel_login_worldlist, remove_x, button_y, 64, 20);
@@ -12293,7 +12470,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
  
      if (mud->server[0] == '\0') {
-@@ -133,10 +373,33 @@
+@@ -133,10 +390,33 @@
              printf("would have been %d\n", mud->options->last_world);
              worldlist_select(mud, 0);
          }
@@ -12327,7 +12504,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      strcpy(mud->server, list[index].host);
      strcpy(mud->rsa_exponent, list[index].rsa_exponent);
      strcpy(mud->rsa_modulus, list[index].rsa_modulus);
-@@ -146,6 +409,207 @@
+@@ -146,6 +426,239 @@
      mud->panel_login_worldlist->control_activated[mud->control_list_worlds] = index;
  }
  
@@ -12392,6 +12569,38 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +int worldlist_is_retro(int index) {
 +    return index >= 0 && index < worldlist_count() && list[index].retro;
++}
++
++int worldlist_protocol(int index) {
++    return index >= 0 && index < worldlist_count() ? list[index].protocol : 0;
++}
++
++void worldlist_set_protocol(int index, int protocol) {
++    if (index < 0 || index >= worldlist_count() || list[index].retro) {
++        return;
++    }
++
++    list[index].protocol = protocol == 203 || protocol == 235 ? protocol : 0;
++    worldlist_write();
++}
++
++int worldlist_protocol_at(const char *host, int port) {
++    for (int i = 0; list[i].name[0] != '\0'; i++) {
++        if (!list[i].retro && list[i].port == port &&
++            strcmp(list[i].host, host) == 0) {
++            return list[i].protocol;
++        }
++    }
++
++    return 0;
++}
++
++const char *worldlist_host(int index) {
++    return index >= 0 && index < worldlist_count() ? list[index].host : "";
++}
++
++int worldlist_port(int index) {
++    return index >= 0 && index < worldlist_count() ? list[index].port : 0;
 +}
 +
 +void worldlist_remove(mudclient *mud, int index) {
@@ -12535,7 +12744,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  void worldlist_handle_mouse(mudclient *mud) {
      panel_handle_mouse(mud->panel_login_worldlist, mud->mouse_x,
                             mud->mouse_y, mud->last_mouse_button_down,
-@@ -161,5 +625,19 @@
+@@ -161,5 +674,19 @@
      } else if (panel_is_clicked(mud->panel_login_worldlist,
                                 mud->control_worldlist_button)) {
          mud->login_screen = 0;
@@ -12545,11 +12754,11 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +        mudclient_ios_request_world();
 +    } else if (panel_is_clicked(mud->panel_login_worldlist,
 +                               mud->control_worldlist_remove)) {
++        /* the app's sheet sets the world's protocol or removes it (but
++         * not the last one) */
 +        int index = mud->options->last_world;
 +
-+        if (worldlist_count() <= 1) {
-+            /* nothing to fall back to */
-+        } else if (index >= 0 && index < worldlist_count()) {
++        if (index >= 0 && index < worldlist_count()) {
 +            mudclient_ios_request_remove_world(index, list[index].name);
 +        }
 +#endif
@@ -12557,8 +12766,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  }
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/worldlist.h b/ui/worldlist.h
 --- a/ui/worldlist.h	2026-10-04 22:23:17
-+++ b/ui/worldlist.h	2026-11-16 09:28:25
-@@ -5,4 +5,34 @@
++++ b/ui/worldlist.h	2026-12-15 12:28:40
+@@ -5,4 +5,45 @@
  
  void worldlist_new(mudclient *mud);
  void worldlist_handle_mouse(mudclient *mud);
@@ -12573,6 +12782,17 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +/* whether the world at this index runs the May 2001 game */
 +int worldlist_is_retro(int index);
++
++/* the protocol chosen for the world at this index (203 or 235), or 0 when
++ * it's left to the client (protocol-235.c) */
++int worldlist_protocol(int index);
++void worldlist_set_protocol(int index, int protocol);
++
++/* the same for the world at this address, 0 if none is listed */
++int worldlist_protocol_at(const char *host, int port);
++
++const char *worldlist_host(int index);
++int worldlist_port(int index);
 +void worldlist_remove(mudclient *mud, int index);
 +#ifdef IOS
 +void worldlist_register(mudclient *mud);

@@ -16,6 +16,17 @@ int worldlist_last_world_is_retro(mudclient *mud);
 
 /* whether the world at this index runs the May 2001 game */
 int worldlist_is_retro(int index);
+
+/* the protocol chosen for the world at this index (203 or 235), or 0 when
+ * it's left to the client (protocol-235.c) */
+int worldlist_protocol(int index);
+void worldlist_set_protocol(int index, int protocol);
+
+/* the same for the world at this address, 0 if none is listed */
+int worldlist_protocol_at(const char *host, int port);
+
+const char *worldlist_host(int index);
+int worldlist_port(int index);
 void worldlist_remove(mudclient *mud, int index);
 #ifdef IOS
 void worldlist_register(mudclient *mud);

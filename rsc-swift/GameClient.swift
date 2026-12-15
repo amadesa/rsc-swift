@@ -15,7 +15,8 @@ final class GameClient {
     /// Called when "Add world" is tapped on the world list.
     var onWorldRequest: (() -> Void)?
 
-    /// Called when "Remove" is tapped: (world index, world name).
+    /// Called when "Edit" is tapped on the world list: (world index, world
+    /// name).
     var onRemoveWorldRequest: ((Int, String) -> Void)?
 
     /// Called when "Register" is tapped: (world name, registration page or
@@ -294,6 +295,27 @@ final class GameClient {
 
     func removeWorld(at index: Int) {
         rsc_remove_world(Int32(index))
+    }
+
+    /// The protocol chosen for a world: 203, 235, or 0 for the client's
+    /// choice, which `automaticProtocol(at:)` gives (0 for a 2001 world).
+    func worldProtocol(at index: Int) -> Int {
+        Int(rsc_world_protocol(Int32(index)))
+    }
+
+    func automaticProtocol(at index: Int) -> Int {
+        Int(rsc_world_automatic_protocol(Int32(index)))
+    }
+
+    func setWorldProtocol(_ protocolVersion: Int, at index: Int) {
+        rsc_set_world_protocol(Int32(index), Int32(protocolVersion))
+    }
+
+    /// How many worlds the list has.
+    var worldCount: Int {
+        var state = RscLoginState()
+        rsc_get_login_state(&state)
+        return Int(state.world_count)
     }
 
     /// Logs in with a saved account, on its world.

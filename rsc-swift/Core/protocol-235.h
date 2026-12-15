@@ -28,8 +28,26 @@
 
 #define PROTOCOL_235_VERSION 235
 
-/* whether the world being logged in to is spoken to in 235 */
+/* RSC Preservation is spoken to in 235 unless its world says otherwise;
+ * for now only in development builds */
+#ifdef DEBUG
+#define PROTOCOL_235_BY_DEFAULT 1
+#endif
+
+/* whether the world being logged in to is spoken to in 235: its world's
+ * setting (worlds.cfg), or else the client's choice */
 int mudclient_wants_protocol_235(mudclient *mud);
+
+/* the world's setting: 203, 235, or 0 for the client's choice */
+int mudclient_protocol_235_setting(mudclient *mud);
+
+/* the client's choice for a world: 235 or 203 */
+int protocol_235_automatic(const char *host, int port);
+int protocol_235_by_default(const char *host, int port);
+
+/* logging in to this world with 235, as the client's choice, failed in a
+ * way 203 might not: use 203 there until the app restarts */
+void protocol_235_fall_back(const char *host, int port);
 
 /* a 235 packet: opcode decoded, data[0] its place, size counting it */
 void mudclient_protocol_235_packet(mudclient *mud, int opcode, int8_t *data,

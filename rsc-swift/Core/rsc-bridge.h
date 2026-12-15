@@ -46,8 +46,8 @@ typedef void (*RscOpenURLCallback)(void *context, const char *url);
 /* called on the game thread when "Add world" is tapped */
 typedef void (*RscRequestWorldCallback)(void *context);
 
-/* called on the game thread when "Remove" is tapped on the world list. call
- * rsc_remove_world(index) to confirm */
+/* called on the game thread when "Edit" is tapped on the world list, for
+ * the app to offer rsc_set_world_protocol and rsc_remove_world */
 typedef void (*RscRequestRemoveWorldCallback)(void *context, int index,
                                               const char *name);
 
@@ -280,6 +280,16 @@ void rsc_choose_world(int index);
 
 /* whether the world in this row runs the May 2001 game (2001Scape) */
 int rsc_world_is_retro(int index);
+
+/* the protocol chosen for the world in this row: 203, 235, or 0 for the
+ * client's choice, which rsc_world_automatic_protocol gives (235 for RSC
+ * Preservation unless logging in with it failed) */
+int rsc_world_protocol(int index);
+int rsc_world_automatic_protocol(int index);
+
+/* choose the world's protocol (203, 235 or 0), kept in worlds.cfg and used
+ * from the next login */
+void rsc_set_world_protocol(int index, int protocol);
 
 /* the 2001 game's data is in data_dir (success 1), or couldn't be fetched
  * (0), after on_request_retro_data */

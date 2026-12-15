@@ -40,7 +40,7 @@ final class GameViewController: UIViewController {
         }
 
         GameClient.shared.onRemoveWorldRequest = { [weak self] index, name in
-            self?.confirmRemoveWorld(at: index, name: name)
+            self?.editWorld(at: index, name: name)
         }
 
         GameClient.shared.onRegister = { [weak self] name, url in
@@ -135,7 +135,55 @@ final class GameViewController: UIViewController {
         present(alert, animated: true)
     }
 
-        private func confirmRemoveWorld(at index: Int, name: String) {
+    /// "Edit" on the world list: the world's protocol, or removing it.
+    private func editWorld(at index: Int, name: String) {
+        let client = GameClient.shared
+        let automatic = client.automaticProtocol(at: index)
+        let chosen = client.worldProtocol(at: index)
+
+        // a 2001 world has only its own protocol
+        let message = automatic == 0
+            ? nil
+            : "Protocol: 235 is what RSCPlus speaks, and shows the echo of global chat. "
+                + "203 is the older one. Automatic uses 235 for RSC Preservation and 203 elsewhere."
+
+        let sheet = UIAlertController(title: name, message: message, preferredStyle: .actionSheet)
+
+        if automatic != 0 {
+            let options: [(String, Int)] = [
+                ("Automatic (now \(automatic))", 0),
+                ("Protocol 235", 235),
+                ("Protocol 203", 203),
+            ]
+
+            for (title, value) in options {
+                sheet.addAction(UIAlertAction(
+                    title: value == chosen ? "✓ " + title : title, style: .default
+                ) { _ in
+                    client.setWorldProtocol(value, at: index)
+                })
+            }
+        }
+
+        if client.worldCount > 1 {
+            sheet.addAction(UIAlertAction(title: "Remove world", style: .destructive) { [weak self] _ in
+                self?.editWorld(at: index, name: name)
+            })
+        }
+
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+
+        // iPad shows action sheets as popovers
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+            popover.permittedArrowDirections = []
+        }
+
+        present(sheet, animated: true)
+    }
+
+    private func confirmRemoveWorld(at index: Int, name: String) {
         let alert = UIAlertController(
             title: "Remove \(name)?",
             message: "You can add it again later with \"Add world\".",
