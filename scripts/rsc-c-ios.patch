@@ -1,6 +1,6 @@
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/game-switch.c b/game-switch.c
---- a/game-switch.c	1969-12-31 18:00:00
-+++ b/game-switch.c	2026-11-18 09:35:31
+--- a/game-switch.c	1969-12-31 16:00:00
++++ b/game-switch.c	2026-11-18 07:35:31
 @@ -0,0 +1,477 @@
 +#include "game-switch.h"
 +
@@ -480,8 +480,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    }
 +}
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/game-switch.h b/game-switch.h
---- a/game-switch.h	1969-12-31 18:00:00
-+++ b/game-switch.h	2026-11-16 09:29:06
+--- a/game-switch.h	1969-12-31 16:00:00
++++ b/game-switch.h	2026-11-16 07:29:06
 @@ -0,0 +1,46 @@
 +#ifndef _H_GAME_SWITCH
 +#define _H_GAME_SWITCH
@@ -530,9 +530,9 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient-ios.c b/mudclient-ios.c
---- a/mudclient-ios.c	1969-12-31 18:00:00
-+++ b/mudclient-ios.c	2026-12-15 12:29:39
-@@ -0,0 +1,1284 @@
+--- a/mudclient-ios.c	1969-12-31 16:00:00
++++ b/mudclient-ios.c	2026-12-25 14:29:39
+@@ -0,0 +1,1348 @@
 +#include "mudclient.h"
 +#include "protocol-235.h"
 +#include "rsc-bridge.h"
@@ -568,7 +568,11 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    EVENT_LOGIN_SCREEN,
 +    EVENT_CHOOSE_WORLD,
 +    EVENT_RETRO_DATA,
-+    EVENT_WORLD_PROTOCOL
++    EVENT_WORLD_PROTOCOL,
++    EVENT_MOUSE_MOVE,
++    EVENT_MOUSE_DOWN,
++    EVENT_MOUSE_UP,
++    EVENT_MOUSE_WHEEL
 +} EventType;
 +
 +typedef struct {
@@ -816,6 +820,41 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    }
 +
 +    push_event((Event){.type = type, .finger = finger, .x = x, .y = y});
++}
++
++/* a trackpad or mouse pointer moved. only the latest position matters, so
++ * a move still waiting in the queue is updated instead of adding another */
++void rsc_mouse_move(float x, float y) {
++    pthread_mutex_lock(&event_lock);
++
++    if (event_head != event_tail) {
++        int last = (event_head + EVENT_QUEUE_SIZE - 1) % EVENT_QUEUE_SIZE;
++
++        if (event_queue[last].type == EVENT_MOUSE_MOVE) {
++            event_queue[last].x = x;
++            event_queue[last].y = y;
++            pthread_mutex_unlock(&event_lock);
++            return;
++        }
++    }
++
++    pthread_mutex_unlock(&event_lock);
++    push_event((Event){.type = EVENT_MOUSE_MOVE, .x = x, .y = y});
++}
++
++void rsc_mouse_button(int button, int down, float x, float y) {
++    if (button < 1 || button > 3) {
++        return;
++    }
++
++    push_event((Event){.type = down ? EVENT_MOUSE_DOWN : EVENT_MOUSE_UP,
++                       .code = button, .x = x, .y = y});
++}
++
++void rsc_mouse_wheel(int steps, float x, float y) {
++    if (steps != 0) {
++        push_event((Event){.type = EVENT_MOUSE_WHEEL, .code = steps, .x = x, .y = y});
++    }
 +}
 +
 +/* same as get_sdl_keycodes(): special keys only produce a character for
@@ -1757,6 +1796,31 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +                finish_login();
 +            }
 +            break;
++        case EVENT_MOUSE_MOVE:
++            mudclient_mouse_moved(mud, event.x * mud->game_width,
++                                  event.y * mud->game_height);
++            break;
++        case EVENT_MOUSE_DOWN:
++            mudclient_mouse_pressed(mud, event.x * mud->game_width,
++                                    event.y * mud->game_height, event.code);
++            break;
++        case EVENT_MOUSE_UP:
++            mudclient_mouse_released(mud, event.x * mud->game_width,
++                                     event.y * mud->game_height, event.code);
++            break;
++        case EVENT_MOUSE_WHEEL:
++            /* buttons 4 and 5, as SDL 1.2 sends the wheel. with the wheel
++             * option off the core would take them as right clicks */
++            if (mud->options->mouse_wheel) {
++                int button = event.code < 0 ? 4 : 5;
++                int steps = abs(event.code);
++
++                for (int i = 0; i < steps; i++) {
++                    mudclient_mouse_pressed(mud, event.x * mud->game_width,
++                                            event.y * mud->game_height, button);
++                }
++            }
++            break;
 +        case EVENT_WORLD_PROTOCOL:
 +            worldlist_set_protocol(event.code, event.char_code);
 +            break;
@@ -1818,8 +1882,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient.c b/mudclient.c
---- a/mudclient.c	2026-10-04 22:23:17
-+++ b/mudclient.c	2026-12-15 12:29:21
+--- a/mudclient.c	2026-10-04 20:23:17
++++ b/mudclient.c	2026-12-15 10:29:21
 @@ -1,5 +1,10 @@
  #include "mudclient.h"
 +#include "protocol-235.h"
@@ -2716,8 +2780,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  int main(int argc, char **argv) {
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient.h b/mudclient.h
---- a/mudclient.h	2026-10-04 22:23:17
-+++ b/mudclient.h	2026-11-16 09:30:26
+--- a/mudclient.h	2026-10-04 20:23:17
++++ b/mudclient.h	2026-11-16 07:30:26
 @@ -66,7 +66,7 @@
       GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
  #endif
@@ -2941,8 +3005,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  void mudclient_trigger_keyboard(mudclient *mud, char *text, int is_password,
                                  int x, int y, int width, int height, int font,
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/options.c b/options.c
---- a/options.c	2026-10-04 22:23:17
-+++ b/options.c	2026-11-16 11:22:20
+--- a/options.c	2026-10-04 20:23:17
++++ b/options.c	2026-11-16 09:22:20
 @@ -50,8 +50,19 @@
      options->max_skills = 18;
      options->registration = 0;
@@ -3027,8 +3091,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      OPTION_INI_INT("diversify_npcs", options->diversify_npcs, 0, 1);
  #else
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/options.h b/options.h
---- a/options.h	2026-10-04 22:23:17
-+++ b/options.h	2026-11-16 11:22:20
+--- a/options.h	2026-10-04 20:23:17
++++ b/options.h	2026-11-16 09:22:20
 @@ -45,6 +45,16 @@
       "password = %s\n\n"                                                       \
       "; System command to use to open the web browser (only on desktop)\n"     \
@@ -3095,8 +3159,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/packet-handler.c b/packet-handler.c
---- a/packet-handler.c	2026-10-04 22:23:17
-+++ b/packet-handler.c	2026-12-15 11:57:34
+--- a/packet-handler.c	2026-10-04 20:23:17
++++ b/packet-handler.c	2026-12-15 09:57:34
 @@ -1,4 +1,5 @@
  #include "packet-handler.h"
 +#include "protocol-235.h"
@@ -3165,8 +3229,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
      case SERVER_PRIVACY_SETTINGS: {
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/packet-handler.h b/packet-handler.h
---- a/packet-handler.h	2026-10-04 22:23:17
-+++ b/packet-handler.h	2026-11-16 00:20:35
+--- a/packet-handler.h	2026-10-04 20:23:17
++++ b/packet-handler.h	2026-11-15 22:20:35
 @@ -4,6 +4,7 @@
  #include "client-opcodes.h"
  #include "mudclient.h"
@@ -3184,8 +3248,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/packet-stream.c b/packet-stream.c
---- a/packet-stream.c	2026-10-04 22:23:17
-+++ b/packet-stream.c	2026-12-15 11:57:04
+--- a/packet-stream.c	2026-10-04 20:23:17
++++ b/packet-stream.c	2026-12-15 09:57:04
 @@ -1,5 +1,12 @@
  #include "packet-stream.h"
 +#include "protocol-235-cipher.h"
@@ -3715,8 +3779,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          close(packet_stream->socket);
          packet_stream->socket = -1;
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/packet-stream.h b/packet-stream.h
---- a/packet-stream.h	2026-10-04 22:23:17
-+++ b/packet-stream.h	2026-12-15 11:56:25
+--- a/packet-stream.h	2026-10-04 20:23:17
++++ b/packet-stream.h	2026-12-15 09:56:25
 @@ -64,9 +64,23 @@
  
  struct PacketStream {
@@ -3761,8 +3825,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  int packet_stream_get_byte(PacketStream *packet_stream);
  int packet_stream_get_short(PacketStream *packet_stream);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235-cipher.c b/protocol-235-cipher.c
---- a/protocol-235-cipher.c	1969-12-31 18:00:00
-+++ b/protocol-235-cipher.c	2026-12-15 11:53:08
+--- a/protocol-235-cipher.c	1969-12-31 16:00:00
++++ b/protocol-235-cipher.c	2026-12-15 09:53:08
 @@ -0,0 +1,270 @@
 +#include "protocol-235-cipher.h"
 +
@@ -4035,8 +4099,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    }
 +}
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235-cipher.h b/protocol-235-cipher.h
---- a/protocol-235-cipher.h	1969-12-31 18:00:00
-+++ b/protocol-235-cipher.h	2026-12-15 11:53:08
+--- a/protocol-235-cipher.h	1969-12-31 16:00:00
++++ b/protocol-235-cipher.h	2026-12-15 09:53:08
 @@ -0,0 +1,36 @@
 +#ifndef _H_PROTOCOL_235_CIPHER
 +#define _H_PROTOCOL_235_CIPHER
@@ -4075,8 +4139,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235.c b/protocol-235.c
---- a/protocol-235.c	1969-12-31 18:00:00
-+++ b/protocol-235.c	2026-12-15 12:33:17
+--- a/protocol-235.c	1969-12-31 16:00:00
++++ b/protocol-235.c	2026-12-15 10:33:17
 @@ -0,0 +1,1138 @@
 +#include "protocol-235.h"
 +
@@ -5217,8 +5281,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    }
 +}
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/protocol-235.h b/protocol-235.h
---- a/protocol-235.h	1969-12-31 18:00:00
-+++ b/protocol-235.h	2026-12-15 12:28:59
+--- a/protocol-235.h	1969-12-31 16:00:00
++++ b/protocol-235.h	2026-12-15 10:28:59
 @@ -0,0 +1,74 @@
 +#ifndef _H_PROTOCOL_235
 +#define _H_PROTOCOL_235
@@ -5295,8 +5359,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/relay-transport.c b/relay-transport.c
---- a/relay-transport.c	1969-12-31 18:00:00
-+++ b/relay-transport.c	2026-10-09 13:06:58
+--- a/relay-transport.c	1969-12-31 16:00:00
++++ b/relay-transport.c	2026-10-09 11:06:58
 @@ -0,0 +1,272 @@
 +#include "relay-transport.h"
 +#include "rsc-bridge.h"
@@ -5571,8 +5635,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    }
 +}
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/relay-transport.h b/relay-transport.h
---- a/relay-transport.h	1969-12-31 18:00:00
-+++ b/relay-transport.h	2026-10-09 13:06:58
+--- a/relay-transport.h	1969-12-31 16:00:00
++++ b/relay-transport.h	2026-10-09 11:06:58
 @@ -0,0 +1,34 @@
 +#ifndef _H_RELAY_TRANSPORT
 +#define _H_RELAY_TRANSPORT
@@ -5609,8 +5673,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/retro-data.c b/retro-data.c
---- a/retro-data.c	1969-12-31 18:00:00
-+++ b/retro-data.c	2026-11-15 21:19:25
+--- a/retro-data.c	1969-12-31 16:00:00
++++ b/retro-data.c	2026-11-15 19:19:25
 @@ -0,0 +1,760 @@
 +#include "retro-data.h"
 +
@@ -6373,8 +6437,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    game_model->face_count = face_count;
 +}
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/retro-data.h b/retro-data.h
---- a/retro-data.h	1969-12-31 18:00:00
-+++ b/retro-data.h	2026-11-15 21:36:48
+--- a/retro-data.h	1969-12-31 16:00:00
++++ b/retro-data.h	2026-11-15 19:36:48
 @@ -0,0 +1,48 @@
 +#ifndef _H_RETRO_DATA
 +#define _H_RETRO_DATA
@@ -6425,8 +6489,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/retro-packets.c b/retro-packets.c
---- a/retro-packets.c	1969-12-31 18:00:00
-+++ b/retro-packets.c	2026-11-16 12:15:45
+--- a/retro-packets.c	1969-12-31 16:00:00
++++ b/retro-packets.c	2026-11-16 10:15:45
 @@ -0,0 +1,976 @@
 +#include "retro-packets.h"
 +
@@ -7405,8 +7469,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    return out.length;
 +}
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/retro-packets.h b/retro-packets.h
---- a/retro-packets.h	1969-12-31 18:00:00
-+++ b/retro-packets.h	2026-11-16 00:21:05
+--- a/retro-packets.h	1969-12-31 16:00:00
++++ b/retro-packets.h	2026-11-15 22:21:05
 @@ -0,0 +1,30 @@
 +#ifndef _H_RETRO_PACKETS
 +#define _H_RETRO_PACKETS
@@ -7439,9 +7503,9 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/rsc-bridge.h b/rsc-bridge.h
---- a/rsc-bridge.h	1969-12-31 18:00:00
-+++ b/rsc-bridge.h	2026-12-15 12:29:36
-@@ -0,0 +1,357 @@
+--- a/rsc-bridge.h	1969-12-31 16:00:00
++++ b/rsc-bridge.h	2026-12-25 14:29:39
+@@ -0,0 +1,368 @@
 +#ifndef _H_RSC_BRIDGE
 +#define _H_RSC_BRIDGE
 +
@@ -7584,6 +7648,17 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +/* x and y are normalized to 0..1 across the game view */
 +void rsc_touch(RscTouchPhase phase, intptr_t finger, float x, float y);
++
++/*
++ * a trackpad or mouse (not touch, which goes through rsc_touch). x and y are
++ * normalized like rsc_touch. moving without a button down is hover, which
++ * shows what a click would do. button is 1 left, 2 middle (drags the
++ * camera), 3 right (the menu). wheel steps are negative away from the user
++ * (zooms in, scrolls up) and positive towards them
++ */
++void rsc_mouse_move(float x, float y);
++void rsc_mouse_button(int button, int down, float x, float y);
++void rsc_mouse_wheel(int steps, float x, float y);
 +
 +/* press and release a special key */
 +void rsc_key(RscKey key);
@@ -7800,8 +7875,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/scene.c b/scene.c
---- a/scene.c	2026-10-04 22:23:17
-+++ b/scene.c	2026-11-16 09:28:51
+--- a/scene.c	2026-10-04 20:23:17
++++ b/scene.c	2026-11-16 07:28:51
 @@ -2590,7 +2590,10 @@
          }
  
@@ -7854,8 +7929,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  void scene_define_texture(Scene *scene, int id, int8_t *colours,
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/scene.h b/scene.h
---- a/scene.h	2026-10-04 22:23:17
-+++ b/scene.h	2026-11-16 09:28:52
+--- a/scene.h	2026-10-04 20:23:17
++++ b/scene.h	2026-11-16 07:28:52
 @@ -275,6 +275,10 @@
                        int roll, int distance);
  void scene_allocate_textures(Scene *scene, int count, int length_64,
@@ -7868,8 +7943,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                            int32_t *palette, int wide128);
  #ifdef RENDER_SW
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/surface.c b/surface.c
---- a/surface.c	2026-10-04 22:23:17
-+++ b/surface.c	2026-11-16 19:44:43
+--- a/surface.c	2026-10-04 20:23:17
++++ b/surface.c	2026-11-16 17:44:43
 @@ -121,7 +121,7 @@
      surface->bounds_max_y = height;
  
@@ -7987,8 +8062,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          i2 += k2 * j4;
          l3 += j4;
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/surface.h b/surface.h
---- a/surface.h	2026-10-04 22:23:17
-+++ b/surface.h	2026-11-16 09:28:51
+--- a/surface.h	2026-10-04 20:23:17
++++ b/surface.h	2026-11-16 07:28:51
 @@ -308,6 +308,10 @@
  int32_t *surface_palette_sprite_to_raster(Surface *surface, int sprite_id,
                                            int add_alpha);
@@ -8001,8 +8076,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                                       int y, int width, int height);
  void surface_draw_sprite_reversed(Surface *surface, int sprite_id, int x, int y,
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/additional-options.c b/ui/additional-options.c
---- a/ui/additional-options.c	2026-10-04 22:23:17
-+++ b/ui/additional-options.c	2026-11-18 09:37:33
+--- a/ui/additional-options.c	2026-10-04 20:23:17
++++ b/ui/additional-options.c	2026-11-18 07:37:33
 @@ -100,7 +100,33 @@
  
      y += OPTION_HORIZ_GAP;
@@ -8118,8 +8193,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
          /* reset */
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/appearance.c b/ui/appearance.c
---- a/ui/appearance.c	2026-10-04 22:23:17
-+++ b/ui/appearance.c	2026-11-16 09:04:48
+--- a/ui/appearance.c	2026-10-04 20:23:17
++++ b/ui/appearance.c	2026-11-16 07:04:48
 @@ -149,9 +149,182 @@
      mud->control_appearance_accept =
          panel_add_button(mud->panel_appearance, x, y, APPEARANCE_ACCEPT_WIDTH,
@@ -8350,8 +8425,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      panel_draw_panel(mud->panel_appearance);
  
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/appearance.h b/ui/appearance.h
---- a/ui/appearance.h	2026-10-04 22:23:17
-+++ b/ui/appearance.h	2026-11-16 09:04:48
+--- a/ui/appearance.h	2026-10-04 20:23:17
++++ b/ui/appearance.h	2026-11-16 07:04:48
 @@ -21,7 +21,11 @@
  #define APPEARANCE_CHARACTER_WIDTH 64
  #define APPEARANCE_CHARACTER_HEIGHT 102
@@ -8365,8 +8440,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  void mudclient_draw_appearance_panel(mudclient *mud);
  
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/bank.c b/ui/bank.c
---- a/ui/bank.c	2026-10-04 22:23:17
-+++ b/ui/bank.c	2026-10-29 00:17:44
+--- a/ui/bank.c	2026-10-04 20:23:17
++++ b/ui/bank.c	2026-10-28 22:17:44
 @@ -327,7 +327,8 @@
      int horizontal_padding = (is_compact ? 100 : 142) + (is_touch ? 18 : 0);
  
@@ -8433,8 +8508,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      if (item_id != -1) {
          int bank_count = bank_items_count[mud->bank_selected_item_slot];
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/combat-style.c b/ui/combat-style.c
---- a/ui/combat-style.c	2026-10-04 22:23:17
-+++ b/ui/combat-style.c	2026-10-29 00:17:05
+--- a/ui/combat-style.c	2026-10-04 20:23:17
++++ b/ui/combat-style.c	2026-10-28 22:17:05
 @@ -8,6 +8,26 @@
      "Controlled (+1 each)", "Aggressive (+3 str.)", "Accurate (+3 att.)",
      "Defensive (+3 def.)"};
@@ -8486,8 +8561,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          }
      }
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/combat-style.h b/ui/combat-style.h
---- a/ui/combat-style.h	2026-10-04 22:23:17
-+++ b/ui/combat-style.h	2026-10-11 08:59:00
+--- a/ui/combat-style.h	2026-10-04 20:23:17
++++ b/ui/combat-style.h	2026-10-11 06:59:00
 @@ -5,6 +5,10 @@
  
  extern const char *combat_styles[];
@@ -8500,8 +8575,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/confirm.c b/ui/confirm.c
---- a/ui/confirm.c	2026-10-04 22:23:17
-+++ b/ui/confirm.c	2026-10-04 23:13:13
+--- a/ui/confirm.c	2026-10-04 20:23:17
++++ b/ui/confirm.c	2026-10-04 21:13:13
 @@ -86,7 +86,7 @@
              options_set_vanilla(mud->options);
              mudclient_sync_options_panels(mud);
@@ -8512,8 +8587,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifndef SDL12
              SDL_RestoreWindow(mud->window);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/experience-drops.c b/ui/experience-drops.c
---- a/ui/experience-drops.c	2026-10-04 22:23:17
-+++ b/ui/experience-drops.c	2026-11-16 09:02:01
+--- a/ui/experience-drops.c	2026-10-04 20:23:17
++++ b/ui/experience-drops.c	2026-11-16 07:02:01
 @@ -33,7 +33,8 @@
          char formatted_amount[15] = {0};
          mudclient_format_number_commas(mud, experience, formatted_amount);
@@ -8525,8 +8600,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          size_t n = strlen(skill_name) + strlen(formatted_amount) +
                     strlen(formatted_remainder);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/inventory-tab.c b/ui/inventory-tab.c
---- a/ui/inventory-tab.c	2026-10-04 22:23:17
-+++ b/ui/inventory-tab.c	2026-11-16 19:42:55
+--- a/ui/inventory-tab.c	2026-10-04 20:23:17
++++ b/ui/inventory-tab.c	2026-11-16 17:42:55
 @@ -6,6 +6,7 @@
      int columns = mud->surface->height < 260 ? 6 : 5;
      int rows = (INVENTORY_ITEMS_MAX / columns);
@@ -8624,8 +8699,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      if (item_index >= mud->inventory_items_count) {
          return;
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/login.c b/ui/login.c
---- a/ui/login.c	2026-10-04 22:23:17
-+++ b/ui/login.c	2026-11-18 09:35:30
+--- a/ui/login.c	2026-10-04 20:23:17
++++ b/ui/login.c	2026-11-18 07:35:30
 @@ -20,7 +20,101 @@
      int show_registration =
          !mud->options->members || mud->options->registration;
@@ -8777,8 +8852,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          return;
      case LOGIN_STAGE_NEW:
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/magic-tab.c b/ui/magic-tab.c
---- a/ui/magic-tab.c	2026-10-04 22:23:17
-+++ b/ui/magic-tab.c	2026-11-16 19:42:55
+--- a/ui/magic-tab.c	2026-10-04 20:23:17
++++ b/ui/magic-tab.c	2026-11-16 17:42:55
 @@ -1,9 +1,38 @@
  #include "magic-tab.h"
 +#include "../retro-data.h"
@@ -9023,8 +9098,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                  int i = 0;
  
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/menu.c b/ui/menu.c
---- a/ui/menu.c	2026-10-04 22:23:17
-+++ b/ui/menu.c	2026-11-16 09:00:09
+--- a/ui/menu.c	2026-10-04 20:23:17
++++ b/ui/menu.c	2026-11-16 07:00:09
 @@ -505,6 +505,8 @@
                  window.open(url, '_blank');
              },
@@ -9133,8 +9208,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      int entry_height = get_entry_height(mud);
  
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/message-tabs.c b/ui/message-tabs.c
---- a/ui/message-tabs.c	2026-10-04 22:23:17
-+++ b/ui/message-tabs.c	2026-12-15 11:57:56
+--- a/ui/message-tabs.c	2026-10-04 20:23:17
++++ b/ui/message-tabs.c	2026-12-15 09:57:56
 @@ -39,13 +39,23 @@
      panel_set_focus(mud->panel_message_tabs, mud->control_text_list_all);
  }
@@ -9654,8 +9729,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              }
          }
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/message-tabs.h b/ui/message-tabs.h
---- a/ui/message-tabs.h	2026-10-04 22:23:17
-+++ b/ui/message-tabs.h	2026-11-16 11:42:00
+--- a/ui/message-tabs.h	2026-10-04 20:23:17
++++ b/ui/message-tabs.h	2026-11-16 09:42:00
 @@ -35,6 +35,10 @@
  void mudclient_send_command_string(mudclient *mud, char *command);
  void mudclient_send_chat_message(mudclient *mud, int8_t *encoded,
@@ -9668,8 +9743,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  void mudclient_decrement_message_flash(mudclient *mud);
  void mudclient_show_message(mudclient *mud, char *message, MessageType type);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/minimap-tab.c b/ui/minimap-tab.c
---- a/ui/minimap-tab.c	2026-10-04 22:23:17
-+++ b/ui/minimap-tab.c	2026-11-16 19:42:55
+--- a/ui/minimap-tab.c	2026-10-04 20:23:17
++++ b/ui/minimap-tab.c	2026-11-16 17:42:55
 @@ -13,18 +13,27 @@
  }
  
@@ -9810,8 +9885,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
          int temp_x = (delta_x * sin + delta_y * cos) >> 15;
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/option-menu.c b/ui/option-menu.c
---- a/ui/option-menu.c	2026-10-04 22:23:17
-+++ b/ui/option-menu.c	2026-10-29 00:17:05
+--- a/ui/option-menu.c	2026-10-04 20:23:17
++++ b/ui/option-menu.c	2026-10-28 22:17:05
 @@ -1,12 +1,18 @@
  #include "option-menu.h"
 +#include "combat-style.h"
@@ -9834,8 +9909,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      if (mud->options->option_numbers) {
          int index = -1;
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/options-tab.c b/ui/options-tab.c
---- a/ui/options-tab.c	2026-10-04 22:23:17
-+++ b/ui/options-tab.c	2026-11-16 19:42:55
+--- a/ui/options-tab.c	2026-10-04 20:23:17
++++ b/ui/options-tab.c	2026-11-16 17:42:55
 @@ -5,6 +5,85 @@
      return mud->options->members && !mud->options->lowmem;
  }
@@ -10247,8 +10322,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              mudclient_send_logout(mud);
          }
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/sleep.c b/ui/sleep.c
---- a/ui/sleep.c	2026-10-04 22:23:17
-+++ b/ui/sleep.c	2026-10-07 14:37:39
+--- a/ui/sleep.c	2026-10-04 20:23:17
++++ b/ui/sleep.c	2026-10-07 12:37:39
 @@ -130,6 +130,19 @@
                                  "@yel@%s here@whi@ to get a different one",
                                  is_touch ? "tap" : "click");
@@ -10304,8 +10379,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                                     keyboard_y, keyboard_width, keyboard_height,
                                     FONT_BOLD_16, 1);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/social-tab.c b/ui/social-tab.c
---- a/ui/social-tab.c	2026-10-04 22:23:17
-+++ b/ui/social-tab.c	2026-12-15 11:57:56
+--- a/ui/social-tab.c	2026-10-04 20:23:17
++++ b/ui/social-tab.c	2026-12-15 09:57:56
 @@ -1,4 +1,5 @@
  #include "social-tab.h"
 +#include "../protocol-235.h"
@@ -10532,8 +10607,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
          if (message[0] != '\0') {
              int length = chat_message_encode(message);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/stats-tab.c b/ui/stats-tab.c
---- a/ui/stats-tab.c	2026-10-04 22:23:17
-+++ b/ui/stats-tab.c	2026-11-16 19:42:55
+--- a/ui/stats-tab.c	2026-10-04 20:23:17
++++ b/ui/stats-tab.c	2026-11-16 17:42:55
 @@ -12,9 +12,31 @@
  
  int skills_length;
@@ -10979,8 +11054,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
              if (selected_tab < 0 || selected_tab >= total_tabs) {
                  return;
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/stats-tab.h b/ui/stats-tab.h
---- a/ui/stats-tab.h	2026-10-04 22:23:17
-+++ b/ui/stats-tab.h	2026-11-16 09:00:47
+--- a/ui/stats-tab.h	2026-10-04 20:23:17
++++ b/ui/stats-tab.h	2026-11-16 07:00:47
 @@ -17,6 +17,10 @@
  
  void init_stats_tab_global(void);
@@ -10993,8 +11068,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
                                       int line_break, int no_menus);
  void mudclient_draw_ui_tab_stats(mudclient *mud, int no_menus);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/status-bars.c b/ui/status-bars.c
---- a/ui/status-bars.c	2026-10-04 22:23:17
-+++ b/ui/status-bars.c	2026-11-16 09:01:40
+--- a/ui/status-bars.c	2026-10-04 20:23:17
++++ b/ui/status-bars.c	2026-11-16 07:01:40
 @@ -1,6 +1,259 @@
  #include "status-bars.h"
 +#include "combat-style.h"
@@ -11326,8 +11401,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
          surface_draw_string_right(mud->surface, formatted_effect, x, y,
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/status-bars.h b/ui/status-bars.h
---- a/ui/status-bars.h	2026-10-04 22:23:17
-+++ b/ui/status-bars.h	2026-11-02 13:27:01
+--- a/ui/status-bars.h	2026-10-04 20:23:17
++++ b/ui/status-bars.h	2026-11-02 11:27:01
 @@ -4,5 +4,6 @@
  #include "../mudclient.h"
  
@@ -11336,8 +11411,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/transaction.c b/ui/transaction.c
---- a/ui/transaction.c	2026-10-04 22:23:17
-+++ b/ui/transaction.c	2026-11-16 11:40:47
+--- a/ui/transaction.c	2026-10-04 20:23:17
++++ b/ui/transaction.c	2026-11-16 09:40:47
 @@ -1,5 +1,27 @@
  #include "transaction.h"
  
@@ -11412,8 +11487,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      } else {
          surface_draw_string_centre(mud->surface, "Waiting for other player...",
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/ui-tabs.c b/ui/ui-tabs.c
---- a/ui/ui-tabs.c	2026-10-04 22:23:17
-+++ b/ui/ui-tabs.c	2026-11-16 19:42:55
+--- a/ui/ui-tabs.c	2026-10-04 20:23:17
++++ b/ui/ui-tabs.c	2026-11-16 17:42:55
 @@ -1,3 +1,5 @@
 +#include <math.h>
 +
@@ -12015,8 +12090,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      mudclient_draw_inventory_count(mud);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/ui-tabs.h b/ui/ui-tabs.h
---- a/ui/ui-tabs.h	2026-10-04 22:23:17
-+++ b/ui/ui-tabs.h	2026-11-16 19:42:55
+--- a/ui/ui-tabs.h	2026-10-04 20:23:17
++++ b/ui/ui-tabs.h	2026-11-16 17:42:55
 @@ -4,9 +4,12 @@
  #define UI_TABS_WIDTH 245
  #define UI_BUTTON_SIZE 35
@@ -12052,8 +12127,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  void mudclient_draw_ui_tab_label(mudclient *mud, int selected_tab, int width,
                                   int x, int y);
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/worldlist.c b/ui/worldlist.c
---- a/ui/worldlist.c	2026-10-04 22:23:17
-+++ b/ui/worldlist.c	2026-12-15 12:28:46
+--- a/ui/worldlist.c	2026-10-04 20:23:17
++++ b/ui/worldlist.c	2026-12-15 10:28:46
 @@ -1,4 +1,5 @@
  #include "worldlist.h"
 +#include <assert.h>
@@ -12765,8 +12840,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      }
  }
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/ui/worldlist.h b/ui/worldlist.h
---- a/ui/worldlist.h	2026-10-04 22:23:17
-+++ b/ui/worldlist.h	2026-12-15 12:28:40
+--- a/ui/worldlist.h	2026-10-04 20:23:17
++++ b/ui/worldlist.h	2026-12-15 10:28:40
 @@ -5,4 +5,45 @@
  
  void worldlist_new(mudclient *mud);
@@ -12814,8 +12889,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/utility.c b/utility.c
---- a/utility.c	2026-10-04 22:23:17
-+++ b/utility.c	2026-11-16 09:53:37
+--- a/utility.c	2026-10-04 20:23:17
++++ b/utility.c	2026-11-16 07:53:37
 @@ -45,6 +45,8 @@
      char *pref_path = SDL_GetPrefPath("scape2003", "mudclient");
      snprintf(path, PATH_MAX, "%s%s", pref_path, file);
@@ -12888,8 +12963,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  #ifdef _3DS
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/utility.h b/utility.h
---- a/utility.h	2026-10-04 22:23:17
-+++ b/utility.h	2026-10-04 23:14:26
+--- a/utility.h	2026-10-04 20:23:17
++++ b/utility.h	2026-10-04 21:14:26
 @@ -25,6 +25,12 @@
  #include <citro3d.h>
  #include <tex3ds.h>

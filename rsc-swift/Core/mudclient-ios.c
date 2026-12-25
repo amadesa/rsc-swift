@@ -33,7 +33,11 @@ typedef enum {
     EVENT_LOGIN_SCREEN,
     EVENT_CHOOSE_WORLD,
     EVENT_RETRO_DATA,
-    EVENT_WORLD_PROTOCOL
+    EVENT_WORLD_PROTOCOL,
+    EVENT_MOUSE_MOVE,
+    EVENT_MOUSE_DOWN,
+    EVENT_MOUSE_UP,
+    EVENT_MOUSE_WHEEL
 } EventType;
 
 typedef struct {
@@ -281,6 +285,41 @@ void rsc_touch(RscTouchPhase phase, intptr_t finger, float x, float y) {
     }
 
     push_event((Event){.type = type, .finger = finger, .x = x, .y = y});
+}
+
+/* a trackpad or mouse pointer moved. only the latest position matters, so
+ * a move still waiting in the queue is updated instead of adding another */
+void rsc_mouse_move(float x, float y) {
+    pthread_mutex_lock(&event_lock);
+
+    if (event_head != event_tail) {
+        int last = (event_head + EVENT_QUEUE_SIZE - 1) % EVENT_QUEUE_SIZE;
+
+        if (event_queue[last].type == EVENT_MOUSE_MOVE) {
+            event_queue[last].x = x;
+            event_queue[last].y = y;
+            pthread_mutex_unlock(&event_lock);
+            return;
+        }
+    }
+
+    pthread_mutex_unlock(&event_lock);
+    push_event((Event){.type = EVENT_MOUSE_MOVE, .x = x, .y = y});
+}
+
+void rsc_mouse_button(int button, int down, float x, float y) {
+    if (button < 1 || button > 3) {
+        return;
+    }
+
+    push_event((Event){.type = down ? EVENT_MOUSE_DOWN : EVENT_MOUSE_UP,
+                       .code = button, .x = x, .y = y});
+}
+
+void rsc_mouse_wheel(int steps, float x, float y) {
+    if (steps != 0) {
+        push_event((Event){.type = EVENT_MOUSE_WHEEL, .code = steps, .x = x, .y = y});
+    }
 }
 
 /* same as get_sdl_keycodes(): special keys only produce a character for
@@ -1220,6 +1259,31 @@ void mudclient_poll_events(mudclient *mud) {
             if (login_waiting_for_data) {
                 login_waiting_for_data = 0;
                 finish_login();
+            }
+            break;
+        case EVENT_MOUSE_MOVE:
+            mudclient_mouse_moved(mud, event.x * mud->game_width,
+                                  event.y * mud->game_height);
+            break;
+        case EVENT_MOUSE_DOWN:
+            mudclient_mouse_pressed(mud, event.x * mud->game_width,
+                                    event.y * mud->game_height, event.code);
+            break;
+        case EVENT_MOUSE_UP:
+            mudclient_mouse_released(mud, event.x * mud->game_width,
+                                     event.y * mud->game_height, event.code);
+            break;
+        case EVENT_MOUSE_WHEEL:
+            /* buttons 4 and 5, as SDL 1.2 sends the wheel. with the wheel
+             * option off the core would take them as right clicks */
+            if (mud->options->mouse_wheel) {
+                int button = event.code < 0 ? 4 : 5;
+                int steps = abs(event.code);
+
+                for (int i = 0; i < steps; i++) {
+                    mudclient_mouse_pressed(mud, event.x * mud->game_width,
+                                            event.y * mud->game_height, button);
+                }
             }
             break;
         case EVENT_WORLD_PROTOCOL:

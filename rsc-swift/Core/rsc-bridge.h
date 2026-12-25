@@ -141,6 +141,17 @@ int rsc_get_stay_connected(void);
 /* x and y are normalized to 0..1 across the game view */
 void rsc_touch(RscTouchPhase phase, intptr_t finger, float x, float y);
 
+/*
+ * a trackpad or mouse (not touch, which goes through rsc_touch). x and y are
+ * normalized like rsc_touch. moving without a button down is hover, which
+ * shows what a click would do. button is 1 left, 2 middle (drags the
+ * camera), 3 right (the menu). wheel steps are negative away from the user
+ * (zooms in, scrolls up) and positive towards them
+ */
+void rsc_mouse_move(float x, float y);
+void rsc_mouse_button(int button, int down, float x, float y);
+void rsc_mouse_wheel(int steps, float x, float y);
+
 /* press and release a special key */
 void rsc_key(RscKey key);
 

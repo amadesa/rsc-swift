@@ -35,7 +35,14 @@ final class MetalFrameView: MTKView, FrameDisplay {
 
         colorPixelFormat = .bgra8Unorm
         clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-        preferredFramesPerSecond = 60
+        // the game draws about 50 frames a second. on a 120Hz (ProMotion)
+        // screen they land closer to when they were drawn than at 60Hz;
+        // checking for a new frame is cheap, and only new ones are drawn
+        if #available(iOS 10.3, *) {
+            preferredFramesPerSecond = UIScreen.main.maximumFramesPerSecond
+        } else {
+            preferredFramesPerSecond = 60
+        }
         isUserInteractionEnabled = false
     }
 

@@ -13,6 +13,12 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>RSC looks for your rsc-relay on the home network to pair with it.</string>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>GCSupportsGameMode</key>
+	<true/>
+	<key>LSSupportsGameMode</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -26,9 +26,12 @@ final class FrameRenderer: NSObject, MTKViewDelegate {
         descriptor.colorAttachments[0].pixelFormat = view.colorPixelFormat
 
         let samplerDescriptor = MTLSamplerDescriptor()
-        // keep the chunky pixels crisp
-        samplerDescriptor.minFilter = .nearest
-        samplerDescriptor.magFilter = .nearest
+        // linear for the shader's sharp edges between game pixels; it keeps
+        // the pixels themselves crisp
+        samplerDescriptor.minFilter = .linear
+        samplerDescriptor.magFilter = .linear
+        samplerDescriptor.sAddressMode = .clampToEdge
+        samplerDescriptor.tAddressMode = .clampToEdge
 
         guard let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor),
               let sampler = device.makeSamplerState(descriptor: samplerDescriptor)

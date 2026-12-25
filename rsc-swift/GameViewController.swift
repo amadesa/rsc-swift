@@ -103,6 +103,16 @@ final class GameViewController: UIViewController {
             return
         }
 
+        // the same while a window is being dragged to a new size (iPadOS 26
+        // and later): the last frame is letterboxed meanwhile, and
+        // SceneDelegate lays out again when the drag ends
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), GameClient.shared.isStarted,
+           view.window?.windowScene?.effectiveGeometry.isInteractivelyResizing == true {
+            return
+        }
+        #endif
+
         // the safe area in game pixels, rounded out so nothing is under it.
         // changing them lays the controls out again, like a resize
         let insets = Self.safeInsets(of: view, gameWidth: size.width)
@@ -213,10 +223,17 @@ final class GameViewController: UIViewController {
 
     /// The game renders at roughly one game pixel per point on phones, the
     /// same density as the web client in a mobile browser. Larger screens
-    /// are scaled up so the fixed-size interface stays readable.
+    /// are scaled up so the fixed-size interface stays readable. Windows
+    /// smaller than the game's interface (Slide Over, a quarter of an iPad,
+    /// a short Stage Manager window) get more game pixels than points, so
+    /// the game shrinks to fit instead of cutting off its message boxes and
+    /// tab icons: it needs at least 320 across and the original 346 down.
     static func gameSize(for viewSize: CGSize) -> (width: Int, height: Int) {
+        guard viewSize.width > 0, viewSize.height > 0 else { return (0, 0) }
+
         let shortSide = min(viewSize.width, viewSize.height)
-        let scale = max(1, shortSide / 400)
+        let scale = min(max(1, shortSide / 400),
+                        viewSize.width / 320, viewSize.height / 346)
 
         return (Int((viewSize.width / scale).rounded()),
                 Int((viewSize.height / scale).rounded()))
@@ -231,7 +248,16 @@ final class GameViewController: UIViewController {
         }
 
         let pixelsPerPoint = CGFloat(gameWidth) / view.bounds.width
-        let insets = view.safeAreaInsets
+        var insets = view.safeAreaInsets
+
+        // in an iPadOS 26 window, keep the top row of the game (the chat
+        // tabs) below the window's close/resize buttons
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            insets = view.edgeInsets(for: .safeArea(cornerAdaptation: .vertical))
+        }
+        #endif
+
         let radius = insets.bottom > 0 ? screenCornerRadius(view.window?.screen ?? UIScreen.main) : 0
         return [insets.top, insets.left, insets.bottom, insets.right, radius]
             .map { Int(($0 * pixelsPerPoint).rounded(.up)) }
@@ -262,6 +288,49 @@ final class GameViewController: UIViewController {
 
     @available(iOS 11.0, *)
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
+
+    // MARK: - Menu bar and Command shortcuts
+
+    private static let tabs: [(title: String, key: String)] = [
+        ("Inventory", "1"), ("Map", "2"), ("Stats", "3"),
+        ("Magic and Prayer", "4"), ("Friends", "5"), ("Options", "6"),
+    ]
+
+    @available(iOS 13.0, *)
+    static var gameMenu: UIMenu {
+        let tabCommands = tabs.enumerated().map { index, tab in
+            UIKeyCommand(title: tab.title, action: #selector(GameViewController.toggleTab(_:)),
+                         input: tab.key, modifierFlags: .command,
+                         propertyList: index + 1)
+        }
+
+        // iPad keyboards often have no Escape key
+        let close = UIKeyCommand(title: "Close", action: #selector(GameViewController.closePanel(_:)),
+                                 input: ".", modifierFlags: .command)
+
+        return UIMenu(title: "Game", identifier: UIMenu.Identifier("rsc.game"), children: [
+            UIMenu(title: "", options: .displayInline, children: tabCommands),
+            UIMenu(title: "", options: .displayInline, children: [close]),
+        ])
+    }
+
+    /// Opens a tab, or closes it if it's already open, like tapping its icon.
+    @available(iOS 13.0, *)
+    @objc private func toggleTab(_ command: UICommand) {
+        guard let tab = command.propertyList as? Int else { return }
+
+        var status = RscStatus()
+        rsc_get_status(&status)
+        guard status.logged_in != 0 else { return }
+
+        rsc_show_ui_tab(Int32(status.ui_tab == tab ? 0 : tab))
+    }
+
+    @available(iOS 13.0, *)
+    @objc private func closePanel(_ command: UICommand) {
+        rsc_show_ui_tab(0)
+        rsc_key(RSC_KEY_ESCAPE)
+    }
 
     // MARK: - Hardware keyboard
 

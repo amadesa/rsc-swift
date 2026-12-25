@@ -18,4 +18,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
     }
+
+    #if compiler(>=6.2)
+    /// The game skips resizing while a window is being dragged to a new size
+    /// (GameViewController.viewDidLayoutSubviews); catch up when it's let go.
+    @available(iOS 26.0, *)
+    func windowScene(
+        _ windowScene: UIWindowScene,
+        didUpdateEffectiveGeometry previousEffectiveGeometry: UIWindowScene.Geometry
+    ) {
+        if previousEffectiveGeometry.isInteractivelyResizing,
+           !windowScene.effectiveGeometry.isInteractivelyResizing {
+            window?.rootViewController?.view.setNeedsLayout()
+        }
+    }
+    #endif
 }

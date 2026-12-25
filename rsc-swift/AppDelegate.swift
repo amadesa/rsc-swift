@@ -30,4 +30,21 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
         return true
     }
+
+    /// The Game menu in the iPadOS 26 menu bar, and in the list shown while
+    /// holding Command with a hardware keyboard (iPadOS 15 and later).
+    @available(iOS 13.0, *)
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .main else { return }
+
+        // nothing here formats text or opens documents
+        builder.remove(menu: .format)
+        builder.remove(menu: .newScene)
+        if #available(iOS 14.0, *) {
+            builder.remove(menu: .openRecent)
+        }
+
+        builder.insertChild(GameViewController.gameMenu, atEndOfMenu: .root)
+    }
 }

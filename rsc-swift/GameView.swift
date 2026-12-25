@@ -39,6 +39,10 @@ final class GameView: UIView {
 
         worldList.isHidden = true
         addSubview(worldList)
+
+        if #available(iOS 13.4, *) {
+            addPointerGestures()
+        }
     }
 
     /// Shows the native scrolling over the Worlds screen's list while it's
@@ -64,6 +68,12 @@ final class GameView: UIView {
         guard bounds.width > 0, bounds.height > 0 else { return }
 
         for touch in touches {
+            // a trackpad or mouse clicks like a desktop mouse instead
+            if #available(iOS 13.4, *), touch.type == .indirectPointer {
+                sendPointer(touch, phase: phase)
+                continue
+            }
+
             let point = touch.location(in: self)
             // a UITouch object is stable for the lifetime of the touch
             let finger = Int(bitPattern: Unmanaged.passUnretained(touch).toOpaque())
@@ -75,6 +85,10 @@ final class GameView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if #available(iOS 13.4, *) {
+            pointerButton = Self.button(for: event?.buttonMask ?? .primary,
+                                        modifiers: event?.modifierFlags ?? [])
+        }
         send(touches, phase: RSC_TOUCH_DOWN)
     }
 
@@ -88,6 +102,116 @@ final class GameView: UIView {
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         send(touches, phase: RSC_TOUCH_UP)
+    }
+
+    // MARK: - Trackpad and mouse
+
+    /// The button held for the current pointer click: 1 left, 2 middle, 3
+    /// right, as the game numbers them.
+    private var pointerButton: Int32 = 1
+    /// Two-finger scrolling not yet worth a whole wheel step, in points.
+    private var scrollRemainder: CGFloat = 0
+    private var pinchStart: CGFloat = 1
+
+    private func normalized(_ point: CGPoint) -> (Float, Float) {
+        (Float(point.x / bounds.width), Float(point.y / bounds.height))
+    }
+
+    @available(iOS 13.4, *)
+    private static func button(for mask: UIEvent.ButtonMask,
+                               modifiers: UIKeyModifierFlags) -> Int32 {
+        if mask.contains(.secondary) { return 3 }
+        if mask.contains(UIEvent.ButtonMask.button(3)) { return 2 }
+        // Control-click, as on a Mac
+        if modifiers.contains(.control) { return 3 }
+        return 1
+    }
+
+    @available(iOS 13.4, *)
+    private func sendPointer(_ touch: UITouch, phase: RscTouchPhase) {
+        let (x, y) = normalized(touch.location(in: self))
+
+        switch phase {
+        case RSC_TOUCH_DOWN:
+            rsc_mouse_move(x, y)
+            rsc_mouse_button(pointerButton, 1, x, y)
+        case RSC_TOUCH_MOVE:
+            rsc_mouse_move(x, y)
+        default:
+            rsc_mouse_button(pointerButton, 0, x, y)
+        }
+    }
+
+    @available(iOS 13.4, *)
+    private func addPointerGestures() {
+        // hover: the game shows what a click would do, and highlights menus
+        let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
+        addGestureRecognizer(hover)
+
+        // two-finger trackpad scrolling and mouse wheels, but never fingers
+        // on the screen, which the game handles itself
+        let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
+        scroll.allowedScrollTypesMask = .all
+        scroll.maximumNumberOfTouches = 0
+        scroll.cancelsTouchesInView = false
+        addGestureRecognizer(scroll)
+
+        // trackpad pinch; finger pinches already reach the game as touches
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+        pinch.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        pinch.cancelsTouchesInView = false
+        addGestureRecognizer(pinch)
+    }
+
+    @objc private func hovered(_ hover: UIGestureRecognizer) {
+        guard bounds.width > 0, bounds.height > 0,
+              hover.state == .began || hover.state == .changed else { return }
+
+        let (x, y) = normalized(hover.location(in: self))
+        rsc_mouse_move(x, y)
+    }
+
+    /// A wheel step for every 16 points scrolled: zooms the camera in the
+    /// world, and scrolls chat, lists and the bank.
+    @objc private func scrolled(_ scroll: UIPanGestureRecognizer) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+
+        switch scroll.state {
+        case .began:
+            scrollRemainder = 0
+        case .changed:
+            scrollRemainder += scroll.translation(in: self).y
+            scroll.setTranslation(.zero, in: self)
+
+            let steps = Int(scrollRemainder / 16)
+            if steps != 0 {
+                scrollRemainder -= CGFloat(steps) * 16
+                let (x, y) = normalized(scroll.location(in: self))
+                // content following the fingers down means moving up
+                rsc_mouse_wheel(Int32(-steps), x, y)
+            }
+        default:
+            break
+        }
+    }
+
+    /// Pinching in zooms out, as with fingers on the screen.
+    @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+
+        switch pinch.state {
+        case .began:
+            pinchStart = pinch.scale
+        case .changed:
+            let steps = Int((pinch.scale - pinchStart) / 0.08)
+            if steps != 0 {
+                pinchStart += CGFloat(steps) * 0.08
+                let (x, y) = normalized(pinch.location(in: self))
+                rsc_mouse_wheel(Int32(-steps), x, y)
+            }
+        default:
+            break
+        }
     }
 
     // MARK: - Keyboard
