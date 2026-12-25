@@ -1,3 +1,4 @@
+import GameController
 import UIKit
 
 final class GameViewController: UIViewController {
@@ -5,6 +6,7 @@ final class GameViewController: UIViewController {
     private var gameSize: (width: Int, height: Int)?
     private var safeInsets: [Int] = []
     private var loginStateTimer: Timer?
+    private var isDesktopLayout = false
     private lazy var addWorld = AddWorldController(presenter: self) { world in
         GameClient.shared.add(world)
     }
@@ -73,6 +75,76 @@ final class GameViewController: UIViewController {
         center.addObserver(
             self, selector: #selector(willEnterForeground),
             name: UIApplication.willEnterForegroundNotification, object: nil)
+
+        // Settings > RSC: interface size and desktop layout
+        center.addObserver(
+            self, selector: #selector(settingsChanged),
+            name: UserDefaults.didChangeNotification, object: nil)
+
+        if #available(iOS 14.0, *) {
+            center.addObserver(
+                self, selector: #selector(settingsChanged),
+                name: .GCMouseDidConnect, object: nil)
+            center.addObserver(
+                self, selector: #selector(settingsChanged),
+                name: .GCMouseDidDisconnect, object: nil)
+        }
+
+        if #available(iOS 11.0, *) {
+            center.addObserver(
+                self, selector: #selector(thermalStateChanged),
+                name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        }
+
+        updateDesktopLayout()
+        thermalStateChanged()
+    }
+
+    // MARK: - Settings, mouse and heat
+
+    static let interfaceSizeKey = "interface_size"
+    static let desktopLayoutKey = "desktop_layout_with_mouse"
+
+    /// How many game pixels fit across the window's short side, once it's
+    /// big enough: 400 is the standard size; fewer make the interface
+    /// larger, more show more of the world (and are more for the device to
+    /// draw). Phones are already at about one game pixel per point.
+    static var interfaceSize: CGFloat {
+        let size = UserDefaults.standard.integer(forKey: interfaceSizeKey)
+        return CGFloat(min(max(size == 0 ? 400 : size, 250), 800))
+    }
+
+    @objc private func settingsChanged() {
+        DispatchQueue.main.async { [weak self] in
+            self?.view.setNeedsLayout()
+            self?.updateDesktopLayout()
+        }
+    }
+
+    /// The game's desktop layout while a mouse or trackpad is connected, if
+    /// Settings > RSC allows it. Off by default: the touch layout works
+    /// with a pointer too, and doesn't change when one connects.
+    private func updateDesktopLayout() {
+        var hasMouse = false
+        if #available(iOS 14.0, *) {
+            hasMouse = GCMouse.current != nil
+        }
+
+        let isDesktop = hasMouse && UserDefaults.standard.bool(forKey: Self.desktopLayoutKey)
+        guard isDesktop != isDesktopLayout else { return }
+
+        isDesktopLayout = isDesktop
+        rsc_set_desktop_layout(isDesktop ? 1 : 0)
+    }
+
+    /// Draw half as often while the device is hot, before iOS slows it down.
+    @objc private func thermalStateChanged() {
+        guard #available(iOS 11.0, *) else { return }
+
+        DispatchQueue.main.async {
+            let state = ProcessInfo.processInfo.thermalState
+            rsc_set_reduced_frame_rate(state == .serious || state == .critical ? 1 : 0)
+        }
     }
 
     @objc private func didEnterBackground() {
@@ -232,7 +304,7 @@ final class GameViewController: UIViewController {
         guard viewSize.width > 0, viewSize.height > 0 else { return (0, 0) }
 
         let shortSide = min(viewSize.width, viewSize.height)
-        let scale = min(max(1, shortSide / 400),
+        let scale = min(max(1, shortSide / interfaceSize),
                         viewSize.width / 320, viewSize.height / 346)
 
         return (Int((viewSize.width / scale).rounded()),

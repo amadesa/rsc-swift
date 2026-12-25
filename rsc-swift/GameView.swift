@@ -43,6 +43,12 @@ final class GameView: UIView {
         if #available(iOS 13.4, *) {
             addPointerGestures()
         }
+
+        if #available(iOS 12.1, *) {
+            let pencil = UIPencilInteraction()
+            pencil.delegate = self
+            addInteraction(pencil)
+        }
     }
 
     /// Shows the native scrolling over the Worlds screen's list while it's
@@ -68,6 +74,10 @@ final class GameView: UIView {
         guard bounds.width > 0, bounds.height > 0 else { return }
 
         for touch in touches {
+            if touch.type == .pencil {
+                lastPencilPoint = touch.location(in: self)
+            }
+
             // a trackpad or mouse clicks like a desktop mouse instead
             if #available(iOS 13.4, *), touch.type == .indirectPointer {
                 sendPointer(touch, phase: phase)
@@ -112,6 +122,9 @@ final class GameView: UIView {
     /// Two-finger scrolling not yet worth a whole wheel step, in points.
     private var scrollRemainder: CGFloat = 0
     private var pinchStart: CGFloat = 1
+    /// Where the Apple Pencil last touched or hovered, for its double tap
+    /// and squeeze.
+    fileprivate var lastPencilPoint: CGPoint?
 
     private func normalized(_ point: CGPoint) -> (Float, Float) {
         (Float(point.x / bounds.width), Float(point.y / bounds.height))
@@ -167,8 +180,29 @@ final class GameView: UIView {
         guard bounds.width > 0, bounds.height > 0,
               hover.state == .began || hover.state == .changed else { return }
 
-        let (x, y) = normalized(hover.location(in: self))
+        let point = hover.location(in: self)
+        // zOffset needs the iOS 16.1 SDK, which the iOS 10 build lacks
+        #if compiler(>=5.7.1)
+        if #available(iOS 16.1, *), let hover = hover as? UIHoverGestureRecognizer,
+           hover.zOffset > 0 {
+            // only the Apple Pencil hovers above the screen
+            lastPencilPoint = point
+        }
+        #endif
+
+        let (x, y) = normalized(point)
         rsc_mouse_move(x, y)
+    }
+
+    /// The Apple Pencil's double tap or squeeze opens the menu (a right
+    /// click) where it last touched or hovered, like a long press there.
+    fileprivate func pencilMenu() {
+        guard let point = lastPencilPoint, bounds.width > 0, bounds.height > 0 else { return }
+
+        let (x, y) = normalized(point)
+        rsc_mouse_move(x, y)
+        rsc_mouse_button(3, 1, x, y)
+        rsc_mouse_button(3, 0, x, y)
     }
 
     /// A wheel step for every 16 points scrolled: zooms the camera in the
@@ -554,4 +588,27 @@ extension UIView {
             leading: leadingAnchor, trailing: trailingAnchor,
             top: topAnchor, bottom: bottomAnchor)
     }
+}
+
+@available(iOS 12.1, *)
+extension GameView: UIPencilInteractionDelegate {
+    func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+        // unless the user chose for double tap to do nothing
+        guard UIPencilInteraction.preferredTapAction != .ignore else { return }
+        pencilMenu()
+    }
+
+    #if compiler(>=5.10)
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction,
+                           didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+        guard squeeze.phase == .ended,
+              UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
+
+        if let pose = squeeze.hoverPose {
+            lastPencilPoint = pose.location
+        }
+        pencilMenu()
+    }
+    #endif
 }

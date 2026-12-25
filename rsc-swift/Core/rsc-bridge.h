@@ -152,6 +152,14 @@ void rsc_mouse_move(float x, float y);
 void rsc_mouse_button(int button, int down, float x, float y);
 void rsc_mouse_wheel(int steps, float x, float y);
 
+/* the game's desktop layout (1) instead of its touch one (0, the
+ * default): no on-screen keyboard button, desktop spacing and wording. the
+ * app turns it on while a mouse or trackpad is connected, if allowed */
+void rsc_set_desktop_layout(int enabled);
+
+/* draw only every other frame, e.g. while the device is hot */
+void rsc_set_reduced_frame_rate(int enabled);
+
 /* press and release a special key */
 void rsc_key(RscKey key);
 

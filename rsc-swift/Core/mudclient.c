@@ -5446,7 +5446,9 @@ int mudclient_wiki_lookup(mudclient *mud) {
 int mudclient_is_touch(mudclient *mud) {
     (void)(mud);
 
-#if defined(ANDROID) || defined(IOS)
+#if defined(IOS)
+    return !mudclient_ios_is_desktop_layout();
+#elif defined(ANDROID)
     return 1; // TODO maybe still make this toggleable
 #elif defined(EMSCRIPTEN)
     return browser_is_touch();
@@ -5595,9 +5597,7 @@ void mudclient_run(mudclient *mud) {
             return;
         }
 #elif defined(IOS)
-        /* keep the connection and game state going in the background, but
-         * nothing is on screen to draw */
-        if (!mudclient_ios_is_background()) {
+        if (mudclient_ios_should_draw()) {
             mudclient_draw(mud);
         }
 #else

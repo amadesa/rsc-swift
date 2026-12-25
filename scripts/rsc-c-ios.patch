@@ -531,8 +531,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient-ios.c b/mudclient-ios.c
 --- a/mudclient-ios.c	1969-12-31 16:00:00
-+++ b/mudclient-ios.c	2026-12-25 14:29:39
-@@ -0,0 +1,1348 @@
++++ b/mudclient-ios.c	2026-12-25 14:47:44
+@@ -0,0 +1,1394 @@
 +#include "mudclient.h"
 +#include "protocol-235.h"
 +#include "rsc-bridge.h"
@@ -572,7 +572,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +    EVENT_MOUSE_MOVE,
 +    EVENT_MOUSE_DOWN,
 +    EVENT_MOUSE_UP,
-+    EVENT_MOUSE_WHEEL
++    EVENT_MOUSE_WHEEL,
++    EVENT_DESKTOP_LAYOUT
 +} EventType;
 +
 +typedef struct {
@@ -978,6 +979,41 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +void rsc_set_background(int background) { is_background = background; }
 +
 +int mudclient_ios_is_background(void) { return is_background; }
++
++/* the desktop layout instead of the touch one, while a mouse or trackpad is
++ * connected and the app's setting allows it. only the game thread changes
++ * it, from EVENT_DESKTOP_LAYOUT, so a layout never changes mid-frame */
++static int is_desktop_layout = 0;
++
++int mudclient_ios_is_desktop_layout(void) { return is_desktop_layout; }
++
++void rsc_set_desktop_layout(int enabled) {
++    push_event((Event){.type = EVENT_DESKTOP_LAYOUT, .code = enabled != 0});
++}
++
++/* draw every other frame while the device is hot. the game itself keeps
++ * its pace; only drawing, most of its work, is halved */
++static volatile int is_reduced_frame_rate = 0;
++
++void rsc_set_reduced_frame_rate(int enabled) { is_reduced_frame_rate = enabled; }
++
++int mudclient_ios_should_draw(void) {
++    /* keep the connection and game state going in the background, but
++     * nothing is on screen to draw */
++    if (is_background) {
++        return 0;
++    }
++
++    static int skip_next = 0;
++
++    if (is_reduced_frame_rate) {
++        skip_next = !skip_next;
++        return !skip_next;
++    }
++
++    skip_next = 0;
++    return 1;
++}
 +
 +void rsc_set_watch_ui(int enabled) { is_watch_ui = enabled; }
 +
@@ -1821,6 +1857,16 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +                }
 +            }
 +            break;
++        case EVENT_DESKTOP_LAYOUT:
++            if (event.code != is_desktop_layout) {
++                is_desktop_layout = event.code;
++
++                /* the panels are laid out for one or the other */
++                if (mud->loading_step == 0) {
++                    mudclient_on_resize(mud);
++                }
++            }
++            break;
 +        case EVENT_WORLD_PROTOCOL:
 +            worldlist_set_protocol(event.code, event.char_code);
 +            break;
@@ -1883,7 +1929,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient.c b/mudclient.c
 --- a/mudclient.c	2026-10-04 20:23:17
-+++ b/mudclient.c	2026-12-15 10:29:21
++++ b/mudclient.c	2026-12-25 14:47:44
 @@ -1,5 +1,10 @@
  #include "mudclient.h"
 +#include "protocol-235.h"
@@ -2717,7 +2763,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #ifdef RENDER_GL
          mudclient_update_fov(mud);
  #endif
-@@ -5082,10 +5434,19 @@
+@@ -5082,10 +5434,21 @@
  }
  
  
@@ -2734,11 +2780,13 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      (void)(mud);
  
 -#ifdef ANDROID
-+#if defined(ANDROID) || defined(IOS)
++#if defined(IOS)
++    return !mudclient_ios_is_desktop_layout();
++#elif defined(ANDROID)
      return 1; // TODO maybe still make this toggleable
  #elif defined(EMSCRIPTEN)
      return browser_is_touch();
-@@ -5109,6 +5470,8 @@
+@@ -5109,6 +5472,8 @@
      (void)is_centred;
  #ifdef ANDROID
      SDL_StartTextInput();
@@ -2747,14 +2795,12 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #elif defined(EMSCRIPTEN)
      int is_scaled = mudclient_is_ui_scaled(mud);
  
-@@ -5231,6 +5594,12 @@
+@@ -5231,6 +5596,10 @@
          if (!aptMainLoop()) {
              return;
          }
 +#elif defined(IOS)
-+        /* keep the connection and game state going in the background, but
-+         * nothing is on screen to draw */
-+        if (!mudclient_ios_is_background()) {
++        if (mudclient_ios_should_draw()) {
 +            mudclient_draw(mud);
 +        }
  #else
@@ -2781,7 +2827,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/mudclient.h b/mudclient.h
 --- a/mudclient.h	2026-10-04 20:23:17
-+++ b/mudclient.h	2026-11-16 07:30:26
++++ b/mudclient.h	2026-12-25 14:47:44
 @@ -66,7 +66,7 @@
       GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
  #endif
@@ -2835,7 +2881,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
  #include "custom/clarify-herblaw-items.h"
  #include "custom/diverse-npcs.h"
-@@ -382,6 +397,55 @@
+@@ -382,6 +397,57 @@
  void mudclient_3ds_gl_frame_start(mudclient *mud, int clear);
  void mudclient_3ds_gl_frame_end();
  #endif
@@ -2856,6 +2902,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +void mudclient_ios_present(int32_t *pixels, int width, int height);
 +int mudclient_ios_main(int argc, char **argv);
 +int mudclient_ios_is_background(void);
++int mudclient_ios_is_desktop_layout(void);
++int mudclient_ios_should_draw(void);
 +void mudclient_ios_save_combat_style(mudclient *mud);
 +void mudclient_ios_restore_combat_style(mudclient *mud);
 +int mudclient_ios_saved_combat_style(mudclient *mud);
@@ -2891,7 +2939,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
  #ifdef SDL12
  void get_sdl_keycodes(SDL_keysym *keysym, char *char_code, int *code);
-@@ -390,6 +454,14 @@
+@@ -390,6 +456,14 @@
  #endif
  #endif
  
@@ -2906,7 +2954,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  extern int mudclient_finger_1_x;
  extern int mudclient_finger_1_y;
  extern int mudclient_finger_1_down;
-@@ -513,6 +585,8 @@
+@@ -513,6 +587,8 @@
      C3D_RenderTarget *_3ds_gl_render_target;
      C3D_RenderTarget *_3ds_gl_offscreen_render_target;
  #endif
@@ -2915,7 +2963,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  #else
  #ifndef SDL12
      SDL_Window *window;
-@@ -588,6 +662,12 @@
+@@ -588,6 +664,12 @@
      char *loading_progess_text;
      int8_t error_loading_data;
  
@@ -2928,7 +2976,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      int timings[10];
      int stop_timeout;
      int fps;
-@@ -672,6 +752,8 @@
+@@ -672,6 +754,8 @@
      int control_welcome_existing_user;
      int control_welcome_options;
      int control_welcome_worlds;
@@ -2937,7 +2985,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      int refer_id;
      int control_login_new_ok;
      int control_register_status;
-@@ -880,17 +962,19 @@
+@@ -880,17 +964,19 @@
      int control_list_quest;
      int8_t *quest_complete;
      int ui_tab_stats_sub_tab;
@@ -2961,7 +3009,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
  
      /* ./ui/magic-tab.c */
      Panel *panel_magic;
-@@ -944,6 +1028,21 @@
+@@ -944,6 +1030,21 @@
      int appearance_skin_colour;
      int appearance_bottom_colour;
  
@@ -2983,7 +3031,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      /* ./ui/option-menu.c */
      int8_t show_option_menu;
      int option_menu_count;
-@@ -986,6 +1085,10 @@
+@@ -986,6 +1087,10 @@
      int bank_last_scroll;
      int8_t bank_handle_dragged;
      int bank_visible_rows;
@@ -2994,7 +3042,7 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
      int8_t bank_search_focus;
  
      /* ./ui/shop.c */
-@@ -1177,6 +1280,9 @@
+@@ -1177,6 +1282,9 @@
  #endif
  void mudclient_on_resize(mudclient *mud);
  void mudclient_poll_events(mudclient *mud);
@@ -7504,8 +7552,8 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +#endif
 diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c -x mudclient-3ds.c -x *-gl.c -x rsa-openssl.c a/rsc-bridge.h b/rsc-bridge.h
 --- a/rsc-bridge.h	1969-12-31 16:00:00
-+++ b/rsc-bridge.h	2026-12-25 14:29:39
-@@ -0,0 +1,368 @@
++++ b/rsc-bridge.h	2026-12-25 14:47:44
+@@ -0,0 +1,376 @@
 +#ifndef _H_RSC_BRIDGE
 +#define _H_RSC_BRIDGE
 +
@@ -7659,6 +7707,14 @@ diff -ruN -x COPYING -x gl -x pica -x wii -x mudclient-sdl*.c -x mudclient-wii.c
 +void rsc_mouse_move(float x, float y);
 +void rsc_mouse_button(int button, int down, float x, float y);
 +void rsc_mouse_wheel(int steps, float x, float y);
++
++/* the game's desktop layout (1) instead of its touch one (0, the
++ * default): no on-screen keyboard button, desktop spacing and wording. the
++ * app turns it on while a mouse or trackpad is connected, if allowed */
++void rsc_set_desktop_layout(int enabled);
++
++/* draw only every other frame, e.g. while the device is hot */
++void rsc_set_reduced_frame_rate(int enabled);
 +
 +/* press and release a special key */
 +void rsc_key(RscKey key);

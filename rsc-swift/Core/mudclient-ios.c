@@ -37,7 +37,8 @@ typedef enum {
     EVENT_MOUSE_MOVE,
     EVENT_MOUSE_DOWN,
     EVENT_MOUSE_UP,
-    EVENT_MOUSE_WHEEL
+    EVENT_MOUSE_WHEEL,
+    EVENT_DESKTOP_LAYOUT
 } EventType;
 
 typedef struct {
@@ -443,6 +444,41 @@ int rsc_is_logged_in(void) {
 void rsc_set_background(int background) { is_background = background; }
 
 int mudclient_ios_is_background(void) { return is_background; }
+
+/* the desktop layout instead of the touch one, while a mouse or trackpad is
+ * connected and the app's setting allows it. only the game thread changes
+ * it, from EVENT_DESKTOP_LAYOUT, so a layout never changes mid-frame */
+static int is_desktop_layout = 0;
+
+int mudclient_ios_is_desktop_layout(void) { return is_desktop_layout; }
+
+void rsc_set_desktop_layout(int enabled) {
+    push_event((Event){.type = EVENT_DESKTOP_LAYOUT, .code = enabled != 0});
+}
+
+/* draw every other frame while the device is hot. the game itself keeps
+ * its pace; only drawing, most of its work, is halved */
+static volatile int is_reduced_frame_rate = 0;
+
+void rsc_set_reduced_frame_rate(int enabled) { is_reduced_frame_rate = enabled; }
+
+int mudclient_ios_should_draw(void) {
+    /* keep the connection and game state going in the background, but
+     * nothing is on screen to draw */
+    if (is_background) {
+        return 0;
+    }
+
+    static int skip_next = 0;
+
+    if (is_reduced_frame_rate) {
+        skip_next = !skip_next;
+        return !skip_next;
+    }
+
+    skip_next = 0;
+    return 1;
+}
 
 void rsc_set_watch_ui(int enabled) { is_watch_ui = enabled; }
 
@@ -1283,6 +1319,16 @@ void mudclient_poll_events(mudclient *mud) {
                 for (int i = 0; i < steps; i++) {
                     mudclient_mouse_pressed(mud, event.x * mud->game_width,
                                             event.y * mud->game_height, button);
+                }
+            }
+            break;
+        case EVENT_DESKTOP_LAYOUT:
+            if (event.code != is_desktop_layout) {
+                is_desktop_layout = event.code;
+
+                /* the panels are laid out for one or the other */
+                if (mud->loading_step == 0) {
+                    mudclient_on_resize(mud);
                 }
             }
             break;
