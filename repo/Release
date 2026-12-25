@@ -7,10 +7,10 @@ Architectures: iphoneos-arm iphoneos-arm64
 Components: main
 Description: RSC, a RuneScape Classic client (unofficial)
 MD5Sum:
- 5069500f43a6a36fc50e8ce21e5055a7 2462 Packages
- b5f40439dcf99a1cc30e449909e04bd2 763 Packages.gz
- 6f36344bca01a61c23f3463e6b98061b 912 Packages.bz2
+ a34775b06a87f2132f8d0824e38cb7e1 2462 Packages
+ 0faa4df33dd3f2034b27a6287dfde049 760 Packages.gz
+ 6d009214f87c4fab9daa5b9271b8a36e 927 Packages.bz2
 SHA256:
- 5240636c2005ea954fab96859edf0b821508b4653712f9398fbba8da4ae30886 2462 Packages
- 2858397d98ab943179dff25859e7fd85ecced6b8470ef0a64984cee287b7262c 763 Packages.gz
- 1f1b5f17d228d9cb88866869f4cfe4d9721de0a1880dcbc8575ac021a2f56313 912 Packages.bz2
+ 7c213eea31086ef5036d528c580cd0c8fd1806941b0b2e3e69817ec88eeaadf2 2462 Packages
+ 587213f84d32034551f8b5c4af18653ded227645ef610ab74f031de6cdb5b724 760 Packages.gz
+ a5980063ec913e4acaa7e1c9027f6fcf656d57cc8ed96e858b1ad826c56f76a6 927 Packages.bz2

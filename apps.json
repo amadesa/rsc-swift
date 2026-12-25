@@ -21,6 +21,15 @@
       "category": "games",
       "versions": [
         {
+          "version": "0.3.0",
+          "buildVersion": "4",
+          "date": "2026-12-25",
+          "localizedDescription": "Works in iPad Split View, Slide Over, Stage Manager and iPadOS 26 windows at any size, with trackpad and mouse support, Command-1 to 6 shortcuts, Apple Pencil double tap and squeeze, and an interface size setting. Sharper pixels, up to 120Hz, and each world's protocol can be chosen under Edit.",
+          "downloadURL": "https://github.com/amadesa/rsc-swift/releases/download/v0.3.0/rsc-swift-0.3.0-no-watch.ipa",
+          "size": 1969911,
+          "minOSVersion": "12.2"
+        },
+        {
           "version": "0.2.2",
           "buildVersion": "3",
           "date": "2026-12-14",
@@ -45,11 +54,11 @@
           "NSLocalNetworkUsageDescription": "RSC looks for your rsc-relay on the home network to pair with it."
         }
       },
-      "version": "0.2.2",
-      "versionDate": "2026-12-14",
-      "versionDescription": "Stays connected in the background reliably, and says in the chat when it had to log you back in. Fixes the login banner after switching games, overlapping Game options text on smaller iPhones, and NPCs showing under the bottom bar.",
-      "downloadURL": "https://github.com/amadesa/rsc-swift/releases/download/v0.2.2/rsc-swift-0.2.2-no-watch.ipa",
-      "size": 1947873
+      "version": "0.3.0",
+      "versionDate": "2026-12-25",
+      "versionDescription": "Works in iPad Split View, Slide Over, Stage Manager and iPadOS 26 windows at any size, with trackpad and mouse support, Command-1 to 6 shortcuts, Apple Pencil double tap and squeeze, and an interface size setting. Sharper pixels, up to 120Hz, and each world's protocol can be chosen under Edit.",
+      "downloadURL": "https://github.com/amadesa/rsc-swift/releases/download/v0.3.0/rsc-swift-0.3.0-no-watch.ipa",
+      "size": 1969911
     }
   ],
   "news": []

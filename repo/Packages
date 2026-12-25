@@ -1,7 +1,7 @@
 Package: io.github.amadesa.rscswift
 Name: RSC
 Architecture: iphoneos-arm
-Version: 0.2.2
+Version: 0.3.0
 Section: Games
 Maintainer: amadesa <amadesa@users.noreply.github.com>
 Author: amadesa <amadesa@users.noreply.github.com>
@@ -11,18 +11,18 @@ Depiction: https://amadesa.github.io/rsc-swift/
 Depends: firmware (>= 12.2)
 Conflicts: io.github.amadesa.rscswift.legacy
 Replaces: io.github.amadesa.rscswift.legacy
-Installed-Size: 2566
+Installed-Size: 2601
 Description: RuneScape Classic client (unofficial). iPhone and iPad; the Apple Watch app isn't included.
-Filename: debs/io.github.amadesa.rscswift_0.2.2_iphoneos-arm.deb
-Size: 1959902
-MD5sum: fef93347faaee2744066a002340f884c
-SHA1: 033da8db9f267985f734db4cfaf0b590805aa723
-SHA256: 39b4ac629372fb10c5ec4ea1d48c7ff36e8c5c23eda8ce0a006ed2a89471ef0b
+Filename: debs/io.github.amadesa.rscswift_0.3.0_iphoneos-arm.deb
+Size: 1982074
+MD5sum: 76a4453bc1b36b6e5c3db6b408b1ea52
+SHA1: d713642556a62baefe51fd40341fbd9ab7f893cd
+SHA256: fc8c9069c0b3305094bddd43c242e8109d366729fab651371039b012cd110816
 
 Package: io.github.amadesa.rscswift
 Name: RSC
 Architecture: iphoneos-arm64
-Version: 0.2.2
+Version: 0.3.0
 Section: Games
 Maintainer: amadesa <amadesa@users.noreply.github.com>
 Author: amadesa <amadesa@users.noreply.github.com>
@@ -30,18 +30,18 @@ Homepage: https://github.com/amadesa/rsc-swift
 Icon: https://amadesa.github.io/rsc-swift/icon.png
 Depiction: https://amadesa.github.io/rsc-swift/
 Depends: firmware (>= 15.0)
-Installed-Size: 2566
+Installed-Size: 2601
 Description: RuneScape Classic client (unofficial). iPhone and iPad; the Apple Watch app isn't included.
-Filename: debs/io.github.amadesa.rscswift_0.2.2_iphoneos-arm64.deb
-Size: 1960056
-MD5sum: ebdf5637ffbc056d7089a8d259416d37
-SHA1: 18378584e5bee53655e2e6423d4a3b49bee08f81
-SHA256: cce9b9c6aede5088fe475d9fc6406282efbdfaec74be7af2788dd6ecb1601d05
+Filename: debs/io.github.amadesa.rscswift_0.3.0_iphoneos-arm64.deb
+Size: 1982148
+MD5sum: 298c2d63491363800f4dc3370631b76e
+SHA1: 52e9e5eb24d38fba02fa58c8e2048448f2f4991b
+SHA256: e233b547229a1599d51c5be0aa2f5766e8c86ae1c7eaf6fae7a41a759358513e
 
 Package: io.github.amadesa.rscswift.legacy
 Name: RSC (iOS 10)
 Architecture: iphoneos-arm
-Version: 0.2.2
+Version: 0.3.0
 Section: Games
 Maintainer: amadesa <amadesa@users.noreply.github.com>
 Author: amadesa <amadesa@users.noreply.github.com>
@@ -51,10 +51,10 @@ Depiction: https://amadesa.github.io/rsc-swift/
 Depends: firmware (>= 10.0), firmware (<< 11.0)
 Conflicts: io.github.amadesa.rscswift
 Replaces: io.github.amadesa.rscswift
-Installed-Size: 40590
+Installed-Size: 40620
 Description: RuneScape Classic client (unofficial). iPhone and iPad; the Apple Watch app isn't included.
-Filename: debs/io.github.amadesa.rscswift.legacy_0.2.2_iphoneos-arm.deb
-Size: 19169976
-MD5sum: ce4c282cbc96ba6a58a801fb6320916d
-SHA1: 91c4159eca60929e7469e633225d186499000764
-SHA256: 538bf4c72f8f9f6a59ce0e9484900a75536e17aa9c4518ad85c9f65d449efd15
+Filename: debs/io.github.amadesa.rscswift.legacy_0.3.0_iphoneos-arm.deb
+Size: 19190058
+MD5sum: 3dd0c81c9ea60fb28992b6ee0e40060c
+SHA1: 9543ee6ac7c69db3c1b12eb2f3df64090675d217
+SHA256: c7c15dbfbd45ad26a78f4abe2cfcba1de69309d3177474d1814cd733eb7957ee
