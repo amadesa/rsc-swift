@@ -17,7 +17,8 @@ and later) plays the same game on the wrist, through
   controls from its Android/web builds. Tap = left click, hold = right click,
   horizontal drag = rotate camera, vertical drag or pinch = zoom.
 - Metal display at any screen size and orientation, kept clear of the notch
-  and rounded corners, with a Core Graphics fallback for devices without
+  and rounded corners, with even-sized pixels at any scale, up to 120Hz on
+  ProMotion screens, and a Core Graphics fallback for devices without
   Metal.
 - Native keyboard for chat and text boxes: hold-to-delete, paste, and a bar
   above the keyboard showing what you're typing. Hardware keyboards work
@@ -29,7 +30,16 @@ and later) plays the same game on the wrist, through
   log in again with a tap. Each can be shared with the Apple Watch or kept
   off it.
 - World list with **Add world** (import an rscplus world `.ini` from Files
-  or a URL, or enter a host and port by hand) and **Remove**.
+  or a URL, or enter a host and port by hand) and **Edit**, which removes a
+  world or picks its protocol (203 or 235, or automatic).
+- **iPad:** Split View, Slide Over, Stage Manager and iPadOS 26 windows at
+  any size (small windows shrink the game to fit). A trackpad or mouse works
+  like a desktop mouse: hover shows what a click would do, right click opens
+  the menu, the middle button turns the camera, scrolling and pinching zoom.
+  Command-1 to 6 open the tabs and Command-period closes them (also in the
+  menu bar). Apple Pencil double tap or squeeze opens the menu. Settings >
+  RSC > Display has the interface size and a desktop layout for when a
+  mouse is connected.
 - Camera defaults to manual on touch screens until you pick a mode in game.
 - Combat style is remembered per character and world.
 - Hits, prayer and fatigue bars along the bottom of the screen.
@@ -63,7 +73,8 @@ branch.
 
 ## Building
 
-Requires Xcode 16 or later.
+Requires Xcode 16 or 26. Xcode 27 no longer builds for iOS 12, the main
+build's minimum; releases are built with Xcode 26.
 
 1. Clone the repo and open `rsc-swift.xcodeproj`.
 2. To run on a device, copy `Config/Signing.local.xcconfig.example` to
@@ -208,7 +219,9 @@ relay/                        HTTPS-to-TCP relay so Apple Watch can connect (see
 - The client always loads at 512x346 like desktop rsc-c, then switches to
   the screen size; the login backdrop is pre-rendered while loading.
 - Phones render at about one game pixel per point; iPads scale so the short
-  side is about 400 game pixels.
+  side is about 400 game pixels (Settings > RSC > Interface size changes
+  that), and windows too small for the interface get more game pixels than
+  points, so the game shrinks to fit.
 - The Apple Watch app connects through [rsc-relay](relay/README.md) over
   HTTPS, since watchOS doesn't allow apps to open raw TCP connections; the
   iPhone can use it too (Settings > RSC > Relay). `relay-transport.c` makes
